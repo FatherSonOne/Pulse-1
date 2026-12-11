@@ -357,7 +357,12 @@ Return 1-2 distinct completions, one per line. No numbering, no quotes, no pream
     const responseTrend = recentAvg < oldAvg ? 'improving' : recentAvg > oldAvg ? 'declining' : 'stable';
     
     // Engagement
-    const participationRate = messages.length / Math.max((Date.now() - thread.messages[0].timestamp.getTime()) / (1000 * 60 * 60 * 24), 1);
+    // PR-138: a thread opened for a contact with no history has no messages;
+    // reading messages[0] unguarded threw and blanked the whole app.
+    const firstTimestamp = thread.messages?.[0]?.timestamp;
+    const participationRate = firstTimestamp
+      ? messages.length / Math.max((Date.now() - new Date(firstTimestamp).getTime()) / (1000 * 60 * 60 * 24), 1)
+      : 0;
     const engagementLevel = participationRate > 5 ? 'high' : participationRate > 2 ? 'medium' : 'low';
     
     // Sentiment analysis

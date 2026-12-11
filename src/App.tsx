@@ -94,6 +94,7 @@ import { WorkspaceProvider, useWorkspaceData, useWorkspaceActions } from './cont
 import { TrialGate } from './components/billing/TrialGate';
 import { DeletedWorkspaceInterstitial } from './components/settings/DeletedWorkspaceInterstitial';
 import { OrgOnboardingModal } from './components/settings/OrgOnboardingModal';
+import { ErrorBoundary } from './components/shared/ErrorBoundary';
 import { Toaster } from 'react-hot-toast';
 
 import { HelpCircle, Command as CommandIcon } from 'lucide-react';
@@ -1475,7 +1476,10 @@ const App: React.FC = () => {
   };
 
   const renderContent = () => {
+    // PR-138: one surface throwing must not blank the whole app. The boundary
+    // is keyed by view so navigating away resets it.
     return (
+      <ErrorBoundary key={view} componentName={`view:${view}`}>
       <Suspense fallback={<PageLoader />}>
         {(() => {
           switch (view) {
@@ -1597,6 +1601,7 @@ const App: React.FC = () => {
           }
         })()}
       </Suspense>
+      </ErrorBoundary>
     );
   };
 
