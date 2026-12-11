@@ -476,5 +476,27 @@ export const taskService = {
     }
 
     return tasks || [];
+  },
+
+  /**
+   * Finished work for the Archive tab (PR-078): archived tasks plus tasks that
+   * are done or cancelled but were never archived. Nothing in the app sets
+   * archived_at on completion, so archived-only left finished work with no
+   * screen. Reopen (reopenTask) works on both kinds.
+   */
+  async getFinishedTasks(workspaceId: string): Promise<Task[]> {
+    const { data: tasks, error } = await supabase
+      .from('extracted_tasks')
+      .select('*')
+      .eq('workspace_id', workspaceId)
+      .or('archived_at.not.is.null,status.in.(done,cancelled)')
+      .order('updated_at', { ascending: false });
+
+    if (error) {
+      console.error('Error fetching finished tasks:', error);
+      return [];
+    }
+
+    return tasks || [];
   }
 };

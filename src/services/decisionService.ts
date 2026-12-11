@@ -366,6 +366,35 @@ export const decisionService = {
   },
 
   /**
+   * Finished decisions for the Archive tab (PR-078): archived decisions plus
+   * decided or cancelled ones that were never archived. Aliases proposal_text
+   * and created_by onto title and proposed_by like getWorkspaceDecisions,
+   * because the decisions table has no title column.
+   * `approved` (set by a database trigger) is left out until PR-080 decides
+   * whether it is the same state as `decided`.
+   */
+  async getFinishedDecisions(workspaceId: string): Promise<DecisionWithVotes[]> {
+    const { data: decisions, error } = await supabase
+      .from('decisions')
+      .select('*, votes:decision_votes(*)')
+      .eq('workspace_id', workspaceId)
+      .or('archived_at.not.is.null,status.in.(decided,cancelled)')
+      .order('updated_at', { ascending: false });
+
+    if (error) {
+      console.error('Error fetching finished decisions:', error);
+      return [];
+    }
+
+    return (decisions || []).map((d: Record<string, unknown>) => ({
+      ...d,
+      title: (d.title as string) ?? (d.proposal_text as string) ?? '',
+      proposed_by: (d.proposed_by as string) ?? (d.created_by as string) ?? '',
+      vote_counts: this.calculateVoteCounts((d.votes as DecisionVote[]) || [])
+    })) as DecisionWithVotes[];
+  },
+
+  /**
    * Use AI to decompose a decision into actionable tasks.
    * Routes through ai-router (decision_risk_analysis → Claude Haiku).
    * Throws on router failure or invalid JSON; callers should catch and surface.

@@ -1,7 +1,9 @@
 /**
  * ArchiveView — the Archive tab: a week-grouped timeline rail + a focal
- * retrospective/summary pane, plus a velocity metric strip. Fetches archived
- * items via the dedicated services (the active sets exclude archived), mirrors
+ * retrospective/summary pane, plus a velocity metric strip. Fetches finished
+ * work via the dedicated services: archived items plus done/cancelled tasks
+ * and decided/cancelled decisions that were never archived (PR-078; nothing
+ * sets archived_at on completion, so archived-only showed nothing). Mirrors
  * the legacy ArchiveView's date-range / group / search / metrics logic, and
  * reopens via reopenTask / reopenDecision.
  *
@@ -50,8 +52,8 @@ export function ArchiveView({ workspaceId, currentUserId, members, onChanged }: 
     setLoading(true);
     try {
       const [t, d] = await Promise.all([
-        taskService.getArchivedTasks(workspaceId),
-        decisionService.getArchivedDecisions(workspaceId),
+        taskService.getFinishedTasks(workspaceId),
+        decisionService.getFinishedDecisions(workspaceId),
       ]);
       setTasks(t);
       setDecisions(d);
