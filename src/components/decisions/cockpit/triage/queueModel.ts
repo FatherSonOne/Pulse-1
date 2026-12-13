@@ -8,6 +8,8 @@
  *   Needs you = decisions-needing-your-vote + overdue + blocked
  *   Today     = in_review + in_progress
  *   Upcoming  = todo / pending
+ * PR-077 adds proposed decisions: the proposer's own to Needs you, others'
+ * to Upcoming (they were in no group before, so nothing could move them).
  * Strict no-double-render is preserved: overdue excludes blocked/done/cancelled,
  * and the status buckets exclude anything already promoted to overdue.
  */
@@ -45,6 +47,12 @@ export function buildQueue(
     return !d.votes?.some((v) => v.user_id === currentUserId);
   });
 
+  // PR-077: proposed decisions need someone to start the vote or decide. The
+  // proposer's own land in Needs you; teammates' proposals sit in Upcoming.
+  const proposed = decisions.filter((d) => d.status === 'proposed');
+  const myProposed = proposed.filter((d) => !!currentUserId && d.proposed_by === currentUserId);
+  const otherProposed = proposed.filter((d) => !(!!currentUserId && d.proposed_by === currentUserId));
+
   // Strict, disjoint task buckets (ActiveView order: blocked, then overdue
   // excluding blocked/done/cancelled, then the rest excluding overdue).
   const blocked = tasks.filter((t) => t.status === 'blocked');
@@ -64,7 +72,7 @@ export function buildQueue(
       label: 'Needs you',
       tone: 'var(--dt-status-overdue)',
       // Due retrospectives surface first — a look-back is the lightest "needs you".
-      items: [...retros, ...needsVote.map(wrapDecision), ...overdue.map(wrapTask), ...blocked.map(wrapTask)],
+      items: [...retros, ...needsVote.map(wrapDecision), ...myProposed.map(wrapDecision), ...overdue.map(wrapTask), ...blocked.map(wrapTask)],
     },
     {
       key: 'today',
@@ -76,7 +84,7 @@ export function buildQueue(
       key: 'upcoming',
       label: 'Upcoming',
       tone: 'var(--dt-status-todo)',
-      items: [...todo.map(wrapTask)],
+      items: [...todo.map(wrapTask), ...otherProposed.map(wrapDecision)],
     },
   ];
 }

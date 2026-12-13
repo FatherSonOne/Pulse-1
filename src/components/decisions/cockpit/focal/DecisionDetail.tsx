@@ -11,7 +11,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Bell, ListTodo, CheckCircle, ThumbsUp, ThumbsDown, AlertTriangle, MinusCircle } from 'lucide-react';
+import { Bell, ListTodo, CheckCircle, ThumbsUp, ThumbsDown, AlertTriangle, MinusCircle, Vote, Gavel, X } from 'lucide-react';
 import { decisionService, type DecisionWithVotes, type DecisionVote } from '../../../../services/decisionService';
 import { decisionAnalyticsService, type RiskAssessment } from '../../../../services/decisionAnalyticsService';
 import { consensusDetectorService } from '../../../../services/consensusDetectorService';
@@ -24,6 +24,7 @@ import { FocalScaffold, ActBtn } from './FocalActions';
 import { ActivityLog } from './ActivityLog';
 import { CommentsSection } from './CommentsSection';
 import { resolveSource, SourceTag } from '../sources';
+import { decisionLifecycleActions } from './decisionLifecycle';
 
 export interface DecisionActions {
   currentUserId: string;
@@ -64,6 +65,10 @@ export function DecisionDetail({
   const [risk, setRisk] = useState<RiskAssessment | null>(null);
   const [consensus, setConsensus] =
     useState<{ reached: boolean; winning_choice: string | null; reasoning: string } | null>(null);
+  // PR-077: inline "Decide" — the outcome text recorded as final_decision.
+  const [deciding, setDeciding] = useState(false);
+  const [outcome, setOutcome] = useState('');
+  const [lifecycleBusy, setLifecycleBusy] = useState(false);
 
   const votes = decision.votes || [];
   const voteCounts = useMemo(() => decisionService.calculateVoteCounts(votes), [votes]);
@@ -113,6 +118,37 @@ export function DecisionDetail({
     }
   };
 
+  // PR-077: move a proposed decision into voting. The service returns false
+  // on error rather than throwing, so check it (PR-079).
+  const handleStartVote = async () => {
+    setLifecycleBusy(true);
+    const ok = await decisionService.updateDecisionStatus(decision.id, 'voting');
+    setLifecycleBusy(false);
+    if (ok) {
+      toast.success('Voting started');
+      onVoted();
+    } else {
+      toast.error('Could not start the vote');
+    }
+  };
+
+  // PR-077: record the outcome and mark the decision decided.
+  const handleDecide = async () => {
+    const text = outcome.trim();
+    if (!text) return;
+    setLifecycleBusy(true);
+    const ok = await decisionService.finalizeDecision(decision.id, text);
+    setLifecycleBusy(false);
+    if (ok) {
+      toast.success('Decision recorded');
+      setDeciding(false);
+      setOutcome('');
+      onVoted();
+    } else {
+      toast.error('Could not record the decision');
+    }
+  };
+
   const handleSendReminder = async () => {
     try {
       // Real cross-device dispatch via the Web Push pipeline (push_subscriptions
@@ -143,9 +179,30 @@ export function DecisionDetail({
   const linkedCount = linkedTaskCounts[decision.id] ?? 0;
   const isDecided = decision.status === 'decided';
   const showRiskBadge = risk && risk.confidence !== -1 && (decision.status === 'voting' || decision.status === 'proposed');
+  const lifecycle = decisionLifecycleActions(decision.status);
 
-  const footer = (
+  const footer = deciding ? (
     <>
+      <input
+        className="ck-decide-input"
+        value={outcome}
+        onChange={(e) => setOutcome(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') { e.preventDefault(); void handleDecide(); }
+          else if (e.key === 'Escape') { setDeciding(false); setOutcome(''); }
+        }}
+        placeholder="What was decided?"
+        aria-label="What was decided?"
+        autoFocus
+      />
+      <ActBtn icon={Gavel} label="Record decision" primary disabled={!outcome.trim() || lifecycleBusy} onClick={handleDecide} />
+      <ActBtn icon={X} label="Cancel" onClick={() => { setDeciding(false); setOutcome(''); }} />
+    </>
+  ) : (
+    <>
+      {lifecycle.startVote && (
+        <ActBtn icon={Vote} label="Start vote" primary disabled={lifecycleBusy} onClick={handleStartVote} />
+      )}
       {decision.status === 'voting' && !hasVoted && (
         <>
           <span className="ck-vote-label">Cast vote</span>
@@ -176,6 +233,9 @@ export function DecisionDetail({
         />
       )}
       <div style={{ flex: 1 }} />
+      {lifecycle.decide && (
+        <ActBtn icon={Gavel} label="Decide" disabled={lifecycleBusy} onClick={() => setDeciding(true)} />
+      )}
       {decision.status === 'voting' && <ActBtn icon={Bell} label="Remind" onClick={handleSendReminder} />}
     </>
   );

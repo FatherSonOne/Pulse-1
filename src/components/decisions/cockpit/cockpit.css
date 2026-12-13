@@ -969,6 +969,15 @@ button.ck-pill:hover { color: var(--pulse-ink); box-shadow: inset 0 0 0 1px var(
 }
 .ck-tag-input::placeholder { color: var(--pulse-ink-3); }
 
+/* PR-077: inline "What was decided?" field in the decision focal footer */
+.ck-decide-input {
+  flex: 1; min-width: 160px; height: 30px; padding: 0 10px;
+  border: 1px solid var(--pulse-border); border-radius: 7px;
+  background: var(--pulse-surface-raised); color: var(--pulse-ink); font-size: 13px;
+}
+.ck-decide-input::placeholder { color: var(--pulse-ink-3); }
+.ck-decide-input:focus-visible { outline: 2px solid var(--pulse-rose); outline-offset: 1px; }
+
 /* Bulk multi-select (triage queue) */
 .ck-qitem-check { margin: 0 2px 0 0; accent-color: var(--pulse-rose); cursor: pointer; flex: none; }
 .ck-qitem[data-selected] { background: color-mix(in oklab, var(--pulse-rose) 9%, transparent); }

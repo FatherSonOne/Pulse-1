@@ -384,6 +384,17 @@ export function CockpitHub({ user, workspaceId }: CockpitHubProps) {
       }
       // Decision: approve from the queue. (Retro rows have no quick-action.)
       if (entry.kind !== 'decision' || !user?.id) return;
+      // PR-077: on a proposed decision the quick action starts the vote.
+      if (entry.decision.status === 'proposed') {
+        const ok = await decisionService.updateDecisionStatus(entry.decision.id, 'voting');
+        if (ok) {
+          toast.success('Voting started');
+          loadDecisions();
+        } else {
+          toast.error('Could not start the vote');
+        }
+        return;
+      }
       try {
         await decisionService.castVote({ decision_id: entry.decision.id, user_id: user.id, choice: 'approve' });
         toast.success('Approved');

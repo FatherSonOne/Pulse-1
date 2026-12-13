@@ -83,7 +83,11 @@ export function QueueItem({ entry, active, onSelect, onQuickAction, selected, on
   const due = isTask ? dueInfo(entry.task.deadline) : null;
   const displayStatus = isTask ? taskDisplayStatus(entry.task, !!due?.overdue) : 'voting';
   const StatusIcon = isTask ? (STATUS_ICON[displayStatus] ?? Circle) : Scale;
-  const statusColor = isTask ? (STATUS_COLOR[displayStatus] ?? 'var(--dt-status-todo)') : 'var(--dt-status-voting)';
+  // PR-077: a proposed decision reads as proposed and its quick action starts the vote.
+  const isProposed = !isTask && entry.decision.status === 'proposed';
+  const statusColor = isTask
+    ? (STATUS_COLOR[displayStatus] ?? 'var(--dt-status-todo)')
+    : isProposed ? 'var(--dt-status-proposed)' : 'var(--dt-status-voting)';
 
   const title = isTask ? entry.task.title : entry.decision.title;
   const sourceKey = isTask ? (entry.task.metadata?.source as string | undefined) : undefined;
@@ -133,7 +137,8 @@ export function QueueItem({ entry, active, onSelect, onQuickAction, selected, on
               {due.label}
             </span>
           )}
-          {!isTask && <span className="ck-qitem-due" style={{ color: 'var(--dt-status-voting)' }}>needs vote</span>}
+          {!isTask && !isProposed && <span className="ck-qitem-due" style={{ color: 'var(--dt-status-voting)' }}>needs vote</span>}
+          {isProposed && <span className="ck-qitem-due" style={{ color: 'var(--dt-status-proposed)' }}>proposed</span>}
         </div>
       </div>
 
@@ -141,8 +146,8 @@ export function QueueItem({ entry, active, onSelect, onQuickAction, selected, on
         <div className="ck-qitem-actions" onClick={stop}>
           <button
             className="ck-qa-btn"
-            title={isTask ? 'Mark done' : 'Approve'}
-            aria-label={isTask ? 'Mark done' : 'Approve'}
+            title={isTask ? 'Mark done' : isProposed ? 'Start vote' : 'Approve'}
+            aria-label={isTask ? 'Mark done' : isProposed ? 'Start vote' : 'Approve'}
             onClick={() => onQuickAction(entry, 'done')}
           >
             <Check size={14} />
