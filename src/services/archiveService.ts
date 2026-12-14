@@ -13,6 +13,8 @@ import type {
   ArchiveTimelineEvent,
 } from '../types';
 import { googleDriveService } from './googleDriveService';
+import { taskService } from './taskService';
+import { getCurrentWorkspaceId } from './ai/getWorkspaceId';
 
 // ============= DATABASE TYPES =============
 
@@ -919,28 +921,23 @@ class ArchiveService {
     if (!archive) return { success: false };
 
     try {
-      // Create a task in the tasks table (if exists)
+      // PR-009 Phase 1 / PR-143: create in the canonical task store. The old
+      // insert targeted legacy `tasks` with a `source_archive_id` column that
+      // does not exist, so it always failed and the store fell back to the
+      // clipboard. The archive id now lives in metadata.
+      const workspaceId = getCurrentWorkspaceId();
+      if (!workspaceId) return { success: false };
       const userId = await this.getUserId();
-      const { data, error } = await supabase
-        .from('tasks')
-        .insert([{
-          user_id: userId,
-          title: `Task from: ${archive.title}`,
-          description: archive.content.substring(0, 500),
-          source_archive_id: archiveId,
-          status: 'pending',
-          created_at: new Date().toISOString(),
-        }])
-        .select('id')
-        .single();
+      const task = await taskService.createTask({
+        workspace_id: workspaceId,
+        title: `Task from: ${archive.title}`,
+        description: archive.content.substring(0, 500),
+        created_by: userId,
+        metadata: { source: 'archive', archive_id: archiveId },
+      });
 
-      if (error) {
-        // Table might not exist - log and return placeholder
-        console.log('[archiveService] Tasks table not available, opening external task creation');
-        return { success: true, taskId: 'external' };
-      }
-
-      return { success: true, taskId: data.id };
+      if (!task) return { success: false };
+      return { success: true, taskId: task.id };
     } catch (error) {
       console.error('[archiveService] Error creating task:', error);
       return { success: false };

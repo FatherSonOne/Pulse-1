@@ -3,6 +3,7 @@
 
 import { supabase } from '../supabase';
 import { getCurrentWorkspaceId } from '../ai/getWorkspaceId';
+import { taskService } from '../taskService';
 import type {
   GlimpseMessage,
   GlimpseConversation,
@@ -790,51 +791,53 @@ class GlimpseService {
     const trimmed = actionItem.trim();
     if (!trimmed) return { status: 'failed' };
 
+    // PR-009 Phase 1: Glimpse tasks go to the canonical store (extracted_tasks,
+    // workspace-scoped) so the cockpit, Dashboard and Calendar can see them.
+    // The legacy `tasks` table was readable only through surfaces that real
+    // users see empty. created_by keeps the per-user dedup semantics.
+    const workspaceId = getCurrentWorkspaceId();
+    if (!workspaceId) return { status: 'failed' };
+
     // De-dupe: check whether a task with the same title already exists for
     // this origin message. Lookup is exact match — Gemini output is stable
     // enough that exact-text comparison works for the same source extraction.
     const { data: existing } = await supabase
-      .from('tasks')
+      .from('extracted_tasks')
       .select('id')
-      .eq('user_id', userId)
+      .eq('workspace_id', workspaceId)
       .eq('origin_message_id', message.id)
       .eq('title', trimmed)
+      .eq('metadata->>created_by', userId)
       .maybeSingle();
 
     if (existing) {
       return { status: 'already-exists', taskId: existing.id };
     }
 
-    const { data, error } = await supabase
-      .from('tasks')
-      .insert([
-        {
-          user_id: userId,
-          title: trimmed,
-          description: `Extracted from Glimpse · ${message.senderName} · ${message.createdAt.toLocaleString()}`,
-          origin_message_id: message.id,
-          status: 'todo',
-          list_id: 'work',
-          metadata: {
-            source: 'glimpse',
-            glimpse_message_id: message.id,
-            glimpse_conversation_id: message.conversationId,
-            glimpse_sender_id: message.senderId,
-            glimpse_sender_name: message.senderName,
-            glimpse_recorded_at: message.createdAt.toISOString(),
-            glimpse_video_url: message.videoUrl,
-          },
-        },
-      ])
-      .select('id')
-      .single();
+    const task = await taskService.createTask({
+      workspace_id: workspaceId,
+      title: trimmed,
+      description: `Extracted from Glimpse · ${message.senderName} · ${message.createdAt.toLocaleString()}`,
+      origin_message_id: message.id,
+      status: 'todo',
+      created_by: userId,
+      metadata: {
+        source: 'glimpse',
+        glimpse_message_id: message.id,
+        glimpse_conversation_id: message.conversationId,
+        glimpse_sender_id: message.senderId,
+        glimpse_sender_name: message.senderName,
+        glimpse_recorded_at: message.createdAt.toISOString(),
+        glimpse_video_url: message.videoUrl,
+      },
+    });
 
-    if (error || !data) {
-      console.error('Error creating task from action item:', error);
+    if (!task) {
+      console.error('Error creating task from action item');
       return { status: 'failed' };
     }
 
-    return { status: 'created', taskId: data.id };
+    return { status: 'created', taskId: task.id };
   }
 
   /**
@@ -846,12 +849,16 @@ class GlimpseService {
     messageIds: string[]
   ): Promise<Map<string, Set<string>>> {
     const userId = await this.ensureUserId();
-    if (!userId || messageIds.length === 0) return new Map();
+    const workspaceId = getCurrentWorkspaceId();
+    if (!userId || !workspaceId || messageIds.length === 0) return new Map();
 
+    // PR-009 Phase 1: read from the canonical store, scoped to the workspace
+    // and to tasks this user created (same per-user semantics as before).
     const { data, error } = await supabase
-      .from('tasks')
+      .from('extracted_tasks')
       .select('origin_message_id, title')
-      .eq('user_id', userId)
+      .eq('workspace_id', workspaceId)
+      .eq('metadata->>created_by', userId)
       .in('origin_message_id', messageIds);
 
     if (error || !data) return new Map();

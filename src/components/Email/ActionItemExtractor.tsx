@@ -1,7 +1,6 @@
 // ActionItemExtractor.tsx - Extract action items from emails and create tasks
 import React, { useState, useEffect } from 'react';
 import { CachedEmail } from '../../services/emailSyncService';
-import { supabase } from '../../services/supabase';
 
 import { Calendar, Check, ListChecks, Loader2, Plus, X } from 'lucide-react';
 import { AiChip } from './hybrid/primitives';
@@ -173,31 +172,11 @@ export const ActionItemExtractor: React.FC<ActionItemExtractorProps> = ({
 
     setCreating(true);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-
-      // Create tasks in the database
-      const tasksToCreate = selectedItems.map(item => ({
-        user_id: user.id,
-        title: item.text,
-        description: `From email: ${email.subject || '(no subject)'}`,
-        priority: item.priority,
-        status: 'pending',
-        due_date: item.dueDate?.toISOString() || null,
-        source: 'email',
-        source_id: email.id,
-        created_at: new Date().toISOString(),
-      }));
-
-      const { error } = await supabase
-        .from('tasks')
-        .insert(tasksToCreate);
-
-      if (error) {
-        console.error('Error creating tasks:', error);
-        // Still call the callback to close the extractor
-      }
-
+      // PR-009 Phase 1 / PR-143: the parent's onCreateTasks (InlineReader →
+      // createTasksFromEmailItems → taskService.createTask) is what creates the
+      // tasks, in extracted_tasks. This component used to also insert into the
+      // legacy `tasks` table with `source` / `source_id` columns that table does
+      // not have, so that duplicate write always failed and only logged.
       onCreateTasks(selectedItems);
     } catch (error) {
       console.error('Error creating tasks:', error);
