@@ -6,6 +6,7 @@ import { supabase } from './services/supabase'
 import './i18n';
 import PublicApp from './PublicApp'
 import { PulseToaster } from './components/toast/PulseToaster'
+import { showAppUpdateToast } from './components/toast/appUpdateToast'
 import { initializeMonitoring } from './lib/monitoring'
 import './index.css'
 import './components/shared/PulseTypography.css'
@@ -182,41 +183,8 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
                 // New service worker available, show update prompt
                 console.log('[PWA] New version available');
 
-                // Show toast notification for update
-                const updateToast = document.createElement('div');
-                updateToast.className = 'pwa-update-toast';
-                updateToast.innerHTML = `
-                  <div style="
-                    position: fixed;
-                    bottom: 20px;
-                    left: 50%;
-                    transform: translateX(-50%);
-                    background: #10b981;
-                    color: white;
-                    padding: 16px 24px;
-                    border-radius: 12px;
-                    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
-                    z-index: 9999;
-                    display: flex;
-                    align-items: center;
-                    gap: 12px;
-                    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-                    font-size: 14px;
-                    font-weight: 500;
-                  ">
-                    <span>🎉 New version available!</span>
-                    <button onclick="window.location.reload()" style="
-                      background: white;
-                      color: #10b981;
-                      border: none;
-                      padding: 8px 16px;
-                      border-radius: 8px;
-                      font-weight: 600;
-                      cursor: pointer;
-                    ">Update Now</button>
-                  </div>
-                `;
-                document.body.appendChild(updateToast);
+                // Pulse Signal Strip update toast (Reload / Later).
+                showAppUpdateToast(registration);
               }
             });
           }

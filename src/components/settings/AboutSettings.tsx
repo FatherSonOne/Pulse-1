@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { ArrowRight, Copy, Github, Heart, HelpCircle, MessageSquare, RefreshCw, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { showAppUpdateToast } from '../toast/appUpdateToast';
 import { SettingsCard } from './shared/SettingsCard';
 import { MonoLabel } from './shared/MonoLabel';
 
@@ -82,7 +83,8 @@ export const AboutSettings: React.FC = () => {
           await reg.update();
           await new Promise(r => setTimeout(r, 1200));
           if (reg.waiting) {
-            toast('A new version is ready. Reload to update.', { id: toastId, icon: '🔄', duration: 6000 });
+            toast.dismiss(toastId);
+            showAppUpdateToast(reg);
           } else {
             toast.success('You are running the latest version.', { id: toastId });
           }
