@@ -197,9 +197,16 @@ export const MessageInputSection: React.FC<MessageInputSectionProps> = ({
                <Smartphone className="text-amber-700 dark:text-amber-400" />
              </div>
              <div className="flex-1">
-               <h4 className="font-semibold text-amber-800 dark:text-amber-200 text-sm mb-1">Send from your phone</h4>
+               {/* PR-108: this banner now covers every contact who isn't on
+                   Pulse, not only phone contacts, so the copy depends on
+                   whether an SMS hand-off on mobile is possible. */}
+               <h4 className="font-semibold text-amber-800 dark:text-amber-200 text-sm mb-1">
+                 {activeContact?.phone ? 'Send from your phone' : 'Not on Pulse yet'}
+               </h4>
                <p className="text-xs text-amber-700 dark:text-amber-300 mb-2">
-                 {activeContact?.name || 'This contact'} isn't on Pulse yet. Open the app on your mobile device to send SMS messages.
+                 {activeContact?.phone
+                   ? `${activeContact?.name || 'This contact'} isn't on Pulse yet. Open the app on your mobile device to send SMS messages.`
+                   : `${activeContact?.name || 'This contact'} isn't on Pulse yet, so messages here can't reach them. Invite them to message on Pulse.`}
                </p>
                <button
                  onClick={() => {
@@ -756,7 +763,7 @@ export const MessageInputSection: React.FC<MessageInputSectionProps> = ({
              <button
                disabled
                className="w-12 h-12 rounded-lg bg-[#e8e8e8] dark:bg-[rgba(255,255,255,0.055)] text-zinc-600 dark:text-zinc-400 flex items-center justify-center cursor-not-allowed"
-               title="Send from your mobile device"
+               title={activeContact?.phone ? 'Send from your mobile device' : 'Not on Pulse yet'}
              >
                <Lock className="text-xs sm:text-sm" />
              </button>

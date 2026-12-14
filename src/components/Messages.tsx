@@ -182,6 +182,7 @@ import { decisionService, type Decision } from '../services/decisionService';
 import { SpineNode } from './Messages/ConversationSpine';
 import { useConversationMoments } from './Messages/useConversationMoments';
 import { MessageInputSection } from './Messages/MessageInputSection';
+import { contactThreadMode, canSendInLegacyThread } from './Messages/contactThreadMode';
 import { MESSAGE_TEMPLATES as MSG_TEMPLATES_CONST, REACTION_CATEGORIES as REACTION_CATS_CONST, generateSmartTemplateText as genSmartTemplate } from './Messages/messageConstants';
 import { usePulseMessagesStore } from '../store/pulseMessagesStore';
 
@@ -1270,10 +1271,12 @@ const Messages: React.FC<MessagesProps> = ({ apiKey, contacts, initialContactId,
   // and the runner matches the keypress against the registry. The previous
   // local handler that lived here is gone to avoid double-fires.
 
-  // Start Pulse conversation with a user
-  const startPulseConversation = useCallback(async (user: SearchUserResult) => {
+  // Open (or create) the real Pulse conversation with a user id. Returns false
+  // on failure. Shared by the New conversation picker and, since PR-108, by
+  // contact threads whose contact is a Pulse user.
+  const openPulseConversationWith = useCallback(async (otherUserId: string): Promise<boolean> => {
     try {
-      const conversationId = await pulseService.getOrCreateConversation(user.id);
+      const conversationId = await pulseService.getOrCreateConversation(otherUserId);
 
       // Clear regular thread selection and switch to Pulse conversation
       setActiveThreadId('');
@@ -1290,10 +1293,17 @@ const Messages: React.FC<MessagesProps> = ({ apiKey, contacts, initialContactId,
       // Load messages for this conversation
       const messages = await pulseService.getMessages(conversationId);
       setPulseMessages(messages);
+      return true;
     } catch (error) {
       console.error('Failed to start Pulse conversation:', error);
+      return false;
     }
   }, []);
+
+  // Start Pulse conversation with a user (New conversation picker)
+  const startPulseConversation = useCallback(async (user: SearchUserResult) => {
+    await openPulseConversationWith(user.id);
+  }, [openPulseConversationWith]);
 
   // Start (or open) a Slack DM to message someone AS YOU (Slack-grounded Messages front-door).
   // Resolves the email -> Slack user server-side, mints the shadow + transport='slack'
@@ -2249,11 +2259,36 @@ const Messages: React.FC<MessagesProps> = ({ apiKey, contacts, initialContactId,
     }
   }, [activeThread?.id, messageEnhancements]);
 
-  // Check if current thread is with a non-Pulse user (has phone number, not Pulse handle)
+  // PR-108: a legacy contact thread transmits nothing, so what it may do
+  // depends on the contact (see contactThreadMode). Pulse users are routed to
+  // the real conversation, phone contacts on native hand off to SMS, and
+  // everyone else gets the invite prompt with no composer. Before this, only
+  // phone contacts got the banner and every other contact got a composer whose
+  // messages were marked "delivered" by a timer.
   const activeContact = activeThread ? contacts.find(c => c.id === activeThread.contactId) : null;
-  const isNonPulseThread = activeContact && activeContact.phone && !activeContact.pulseUserId;
   const canSendNativeSms = canSendSms();
-  const isViewOnlyMode = isNonPulseThread && !canSendNativeSms;
+  const legacyThreadMode = activeThread
+    ? contactThreadMode(activeContact, { isBot: isBotChat, canSendNativeSms })
+    : null;
+  const isNonPulseThread = legacyThreadMode === 'sms';
+  const isViewOnlyMode = legacyThreadMode === 'invite';
+
+  // PR-108: opening a contact thread for a Pulse user (Contacts' Message
+  // button, the palette, Map's draft, or the thread list) lands in the real
+  // conversation instead of the author-only legacy thread.
+  const routedContactRef = useRef<string | null>(null);
+  useEffect(() => {
+    const pulseUserId = legacyThreadMode === 'pulse' ? activeContact?.pulseUserId : undefined;
+    if (!pulseUserId || !activeThread) {
+      routedContactRef.current = null; // reset so reopening the thread routes again
+      return;
+    }
+    if (routedContactRef.current === activeThread.id) return;
+    routedContactRef.current = activeThread.id;
+    void openPulseConversationWith(pulseUserId).then((ok) => {
+      if (!ok) setPulseEditToast(`Couldn’t open your conversation with ${activeContact?.name || 'this contact'}`);
+    });
+  }, [legacyThreadMode, activeThread?.id, activeContact?.pulseUserId, activeContact?.name, openPulseConversationWith]);
 
   // Handle sending SMS for non-Pulse users.
   // W7 (deferred): real web SMS send needs a persisted Twilio integration +
@@ -2547,6 +2582,14 @@ const Messages: React.FC<MessagesProps> = ({ apiKey, contacts, initialContactId,
   // --- Send Message / Proposal ---
   const handleSend = async (text: string = inputText, attachment?: Attachment) => {
     if ((!text.trim() && !attachment)) return;
+    // PR-108: the legacy path transmits nothing, so only the bot chat may use
+    // it. This also covers Ctrl+Enter, which calls handleSend with no gate.
+    if (!legacyThreadMode || !canSendInLegacyThread(legacyThreadMode)) {
+      if (legacyThreadMode === 'invite') {
+        setPulseEditToast(`${activeContact?.name || 'This contact'} isn’t on Pulse yet, so nothing can be sent here. Invite them to Pulse.`);
+      }
+      return;
+    }
     
     const newMessageId = uuidv4();
     const decisionData: DecisionData | undefined = isProposalMode ? {
@@ -2651,9 +2694,8 @@ const Messages: React.FC<MessagesProps> = ({ apiKey, contacts, initialContactId,
           }).catch(err => console.error('Failed to save bot message:', err));
         }
     } else {
-        setTimeout(() => {
-          setThreads(prev => prev.map(t => t.id === activeThreadId ? { ...t, messages: t.messages.map(m => m.id === newMessageId ? { ...m, status: 'delivered' } : m) } : t));
-        }, 1000);
+        // PR-108: removed the 1-second timer that marked the message
+        // "delivered" although nothing was sent (decided 2026-12-11).
         // W8: removed the fake "other user" auto-approve vote (3s timer) — it
         // fabricated a second voter so any proposal self-approved. A real
         // proposal now stays 'open' on the author's own vote until a genuine
