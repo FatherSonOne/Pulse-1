@@ -26,5 +26,5 @@
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "exclude": ["node_modules", "dist", "build", "dist-electron", "release", "android", "ios"]
+  "exclude": ["node_modules", "dist", "build", "dist-electron", "release", "android", "ios", "supabase/functions", "src/pages/api"]
 }
