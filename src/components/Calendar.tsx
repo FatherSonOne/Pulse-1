@@ -9,7 +9,7 @@ import { supabase } from '../services/supabase';
 import { downloadICS } from '../services/calendarExportService';
 import { expandRecurringEvent } from '../services/recurringEventService';
 import { useFeatureFlag } from '../lib/featureFlags';
-import { YearView, MonthView, WeekView, DayView, CalendarHeader, AgendaView, OverlayEvent } from './CalendarViews';
+import { YearView, MonthView, WeekView, DayView, CalendarDateBar, formatCalendarRange, AgendaView, OverlayEvent } from './CalendarViews';
 import { CalendarTimelineView } from './Calendar/CalendarTimelineView';
 import { CalendarTodayView } from './Calendar/CalendarTodayView';
 import DayDetailModal from './DayDetailModal';
@@ -104,6 +104,49 @@ const expandPersistedRecurring = (events: CalendarEvent[]): CalendarEvent[] => {
   return out;
 };
 
+
+// ─── URL state (Cockpit PR 1) ────────────────────────────────────────────────
+const CAL_URL_VIEWS: readonly ViewMode[] = ['today', 'month', 'week', 'day', 'year', 'agenda', 'timeline'];
+const toLocalDateParam = (d: Date): string =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+function readCalendarUrlState(): { view?: ViewMode; date?: Date; eventId?: string } {
+  if (typeof window === 'undefined') return {};
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const v = params.get('cal_view') as ViewMode | null;
+    const d = params.get('cal_date');
+    const m = d ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(d) : null;
+    // Date-only strings parse as UTC; build a local date from the parts instead.
+    const date = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : undefined;
+    return {
+      view: v && CAL_URL_VIEWS.includes(v) ? v : undefined,
+      date: date && !Number.isNaN(date.getTime()) ? date : undefined,
+      eventId: params.get('cal_event') || undefined,
+    };
+  } catch {
+    return {};
+  }
+}
+function writeCalendarUrlState(state: { view: ViewMode; date: Date; eventId?: string | null } | null): void {
+  try {
+    const url = new URL(window.location.href);
+    if (state) {
+      url.searchParams.set('cal_view', state.view);
+      url.searchParams.set('cal_date', toLocalDateParam(state.date));
+      if (state.eventId) url.searchParams.set('cal_event', state.eventId);
+      else url.searchParams.delete('cal_event');
+    } else {
+      url.searchParams.delete('cal_view');
+      url.searchParams.delete('cal_date');
+      url.searchParams.delete('cal_event');
+    }
+    const next = url.pathname + url.search + url.hash;
+    if (next !== window.location.pathname + window.location.search + window.location.hash) {
+      window.history.replaceState(window.history.state, '', next);
+    }
+  } catch { /* URL state is a convenience; never break the calendar over it */ }
+}
+
 const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, onNavigateToIntegrations }) => {
   // Current user ID from Supabase auth
   const [currentUserId, setCurrentUserId] = useState<string>('');
@@ -119,8 +162,12 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
   const [showSwipeHint, setShowSwipeHint] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
 
-  const [currentDate, setCurrentDate] = useState(new Date());
-  const [viewMode, setViewMode] = useState<ViewMode>(isMobile ? 'agenda' : 'today');
+  // Cockpit PR 1: view, date and open event live in the URL
+  // (?cal_view=week&cal_date=2026-12-14&cal_event=<id>) so they survive a
+  // reload and can be linked. Read once here; written by the effect below.
+  const initialUrlState = useRef(readCalendarUrlState());
+  const [currentDate, setCurrentDate] = useState(() => initialUrlState.current.date ?? new Date());
+  const [viewMode, setViewMode] = useState<ViewMode>(() => initialUrlState.current.view ?? (isMobile ? 'agenda' : 'today'));
   const viewModeRef = useRef(viewMode);
   useEffect(() => {
     viewModeRef.current = viewMode;
@@ -906,11 +953,12 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
       switch (e.key) {
         // View switching
         case 'h': case 'H': setViewMode('today'); break;
-        case 'd': case 'D': setViewMode('day'); break;
+        case 'd': case 'D': setViewMode('today'); break; // Cockpit: Day = hybrid day view
         case 'w': case 'W': setViewMode('week'); break;
         case 'm': case 'M': setViewMode('month'); break;
         case 'y': case 'Y': setViewMode('year'); break;
         case 'a': case 'A': setViewMode('agenda'); break;
+        case 'l': case 'L': setViewMode('timeline'); break;
         // Navigation
         case 't': case 'T': handleToday(); break;
         case 'ArrowLeft':  if (!meta) { e.preventDefault(); handlePrev(); } break;
@@ -1640,6 +1688,19 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
     return filtered;
   }, [events, visibleCalendars, searchQuery, filterEventType]);
 
+  // Count for the masthead subtitle: events inside the range the current view
+  // shows (week / day / month; year otherwise). Same window rules as the
+  // .ics export count in the ⋯ menu.
+  const eventsInViewCount = useMemo(() => {
+    const ws = new Date(currentDate);
+    const we = new Date(currentDate);
+    if (viewMode === 'week' || viewMode === 'timeline') { ws.setDate(ws.getDate() - ws.getDay()); ws.setHours(0,0,0,0); we.setTime(ws.getTime()); we.setDate(ws.getDate() + 7); }
+    else if (viewMode === 'day' || viewMode === 'today') { ws.setHours(0,0,0,0); we.setTime(ws.getTime()); we.setDate(ws.getDate() + 1); }
+    else if (viewMode === 'month' || viewMode === 'agenda') { ws.setDate(1); ws.setHours(0,0,0,0); we.setTime(ws.getTime()); we.setMonth(ws.getMonth() + 1); }
+    else { ws.setMonth(0, 1); ws.setHours(0,0,0,0); we.setTime(ws.getTime()); we.setFullYear(ws.getFullYear() + 1); }
+    return filteredEvents.filter(e => e.start >= ws && e.start < we).length;
+  }, [filteredEvents, currentDate, viewMode]);
+
   /**
    * Export the currently-visible events as an RFC 5545 .ics file.
    * Scope: events within the current view window (week, day, month, or all).
@@ -1764,6 +1825,26 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
     setShowEventDetail(true);
   }, []);
 
+  // URL state (Cockpit PR 1): keep cal_view / cal_date / cal_event in step,
+  // open a linked event once it has loaded, and clear the params on unmount.
+  const pendingUrlEventId = useRef<string | undefined>(initialUrlState.current.eventId);
+  useEffect(() => {
+    const id = pendingUrlEventId.current;
+    if (!id) return;
+    const ev = events.find(e => e.id === id);
+    if (ev) {
+      pendingUrlEventId.current = undefined;
+      openEventDetail(ev);
+    } else if (!eventsLoading) {
+      pendingUrlEventId.current = undefined; // linked event is not in this account's calendar
+    }
+  }, [events, eventsLoading, openEventDetail]);
+  useEffect(() => {
+    if (pendingUrlEventId.current) return; // don't drop the linked id before it opens
+    writeCalendarUrlState({ view: viewMode, date: currentDate, eventId: showEventDetail ? selectedEvent?.id : null });
+  }, [viewMode, currentDate, showEventDetail, selectedEvent]);
+  useEffect(() => () => writeCalendarUrlState(null), []);
+
   // ─── Command palette registration ──────────────────────────────────────────
   // Calendar contributes view-switching, today, create-event, and a dynamic
   // event-finder provider. All scoped to 'calendar:*' so they unmount cleanly.
@@ -1790,8 +1871,9 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
     { id: 'calendar-view-today',  label: 'Switch to Today View',  desc: 'Calendar view', kind: 'action', icon: 'fa-bolt',           keywords: ['today', 'hybrid', 'focus'], run: () => setViewMode('today') },
     { id: 'calendar-view-month',  label: 'Switch to Month View',  desc: 'Calendar view', kind: 'action', icon: 'fa-calendar',       keywords: ['month'],  run: () => setViewMode('month') },
     { id: 'calendar-view-week',   label: 'Switch to Week View',   desc: 'Calendar view', kind: 'action', icon: 'fa-calendar-week',  keywords: ['week'],   run: () => setViewMode('week') },
-    { id: 'calendar-view-day',    label: 'Switch to Day View',    desc: 'Calendar view', kind: 'action', icon: 'fa-calendar-day',   keywords: ['day'],    run: () => setViewMode('day') },
+    { id: 'calendar-view-day',    label: 'Switch to Day Grid',    desc: 'Calendar view', kind: 'action', icon: 'fa-calendar-day',   keywords: ['day'],    run: () => setViewMode('day') },
     { id: 'calendar-view-agenda', label: 'Switch to Agenda View', desc: 'Calendar view', kind: 'action', icon: 'fa-list',           keywords: ['agenda', 'list'], run: () => setViewMode('agenda') },
+    { id: 'calendar-view-timeline', label: 'Switch to Timeline View', desc: 'Calendar view', kind: 'action', icon: 'fa-stream', keywords: ['timeline'], run: () => setViewMode('timeline') },
     { id: 'calendar-view-year',   label: 'Switch to Year View',   desc: 'Calendar view', kind: 'action', icon: 'fa-calendar-alt',   keywords: ['year', 'overview'], run: () => setViewMode('year') },
   ], [handleToday]);
 
@@ -1888,16 +1970,28 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
             event.googleEventId!,
             updated,
             event.calendarId || 'primary'
-          ).catch(err => console.error('Failed to reschedule Google Calendar event:', err));
+          ).catch(err => {
+            // PR-105: a failed move used to be silent. Snap back and say so.
+            console.error('Failed to reschedule Google Calendar event:', err);
+            rollback();
+            toast.error(`Couldn't move "${event.title}". It's back where it was.`, { id: `reschedule-failed-${event.id}` });
+          });
         });
       }
       // Persist to Supabase only for locally-stored events (UUID id format).
       // Google-synced events use Google's own IDs which are not UUIDs.
       const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
       if (UUID_RE.test(event.id)) {
-        dataService.updateEvent(event.id, updated).catch(err =>
-          console.error('Failed to persist rescheduled event:', err)
-        );
+        // PR-105: updateEvent resolves null on a Supabase error rather than
+        // throwing, so check the result as well as catching.
+        const failed = (err?: unknown) => {
+          if (err) console.error('Failed to persist rescheduled event:', err);
+          rollback();
+          toast.error(`Couldn't move "${event.title}". It's back where it was.`, { id: `reschedule-failed-${event.id}` });
+        };
+        dataService.updateEvent(event.id, updated)
+          .then(saved => { if (!saved) failed(); })
+          .catch(failed);
       }
     };
 
@@ -2633,20 +2727,20 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
           </div>
       )}
 
-      {/* Premium Calendar Header */}
-      <CalendarHeader
-        currentDate={currentDate}
-        viewMode={viewMode}
-        onPrev={handlePrev}
-        onNext={handleNext}
-        onToday={handleToday}
-        onViewChange={(view) => setViewMode(view)}
-      />
-
-      {/* Distilled toolbar — single row. Search + Type filter live in the
-          command palette (⌘K) so the toolbar carries only primary actions. */}
-      <div className="bg-white dark:bg-zinc-950 border-b border-zinc-200 dark:border-zinc-800">
-        <div className="px-3 py-2 flex items-center gap-2">
+      {/* Pulse Cockpit masthead (PR 1). Replaces the CalendarHeader + toolbar
+          pair; CalendarHeader stays exported in CalendarViews.tsx. The ⋯ menu,
+          AI and Settings buttons below are the same elements as before. */}
+      <div className="cal-masthead">
+        <div className="cal-masthead-row">
+          <span className="cal-masthead-badge" aria-hidden="true"><CalendarDays className="w-3.5 h-3.5" /></span>
+          <div className="cal-masthead-titles">
+            <h1 className="cal-masthead-title">Calendar</h1>
+            <div className="cal-masthead-sub">
+              {formatCalendarRange(viewMode, currentDate)} · {eventsInViewCount} {eventsInViewCount === 1 ? 'event' : 'events'}
+              {conflicts.length > 0 && ` · ${conflicts.length} ${conflicts.length === 1 ? 'conflict' : 'conflicts'}`}
+            </div>
+          </div>
+          <div className="flex-1" />
 
           {/* Search → opens the global ⌘K command palette (Calendar contributes
               event matches and view-switching commands while mounted). */}
@@ -2654,9 +2748,11 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
             onClick={openCommandPalette}
             aria-label="Search events (⌘K)"
             title="Search events (⌘K)"
-            className="w-8 h-8 flex items-center justify-center rounded-lg border border-zinc-200 dark:border-zinc-800 text-zinc-400 hover:text-zinc-700 dark:hover:text-white transition"
+            className="cal-masthead-cmd"
           >
-            <Search className="w-3.5 h-3.5" />
+            <Search className="w-3.5 h-3.5 shrink-0" />
+            <span className="cal-masthead-cmd-text">Search events, jump to a date…</span>
+            <kbd className="cal-masthead-kbd">⌘K</kbd>
           </button>
 
           {/* Active-filter pill (only when a non-default filter is set) */}
@@ -2682,18 +2778,6 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
               <X className="w-2.5 h-2.5 shrink-0" />
             </button>
           )}
-
-          {/* Spacer */}
-          <div className="flex-1" />
-
-          {/* New Event — primary CTA, the only solid coral at rest */}
-          <button
-            onClick={() => setShowEventModal(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-(--pulse-rose) hover:bg-(--pulse-rose-deep) text-white rounded-lg font-mono text-[11px] tracking-widest uppercase font-semibold transition shadow-[0_2px_8px_rgba(244,63,94,0.20)]"
-          >
-            <Plus className="w-3 h-3" />
-            <span className="hidden sm:inline">New Event</span>
-          </button>
 
           {/* Distilled icon cluster — AI · Settings · Ellipsis */}
           <div className="flex items-center gap-1 ml-1">
@@ -2856,8 +2940,25 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
               )}
             </div>
           </div>
+          {/* New Event — primary CTA, the only solid coral at rest */}
+            <button
+              onClick={() => setShowEventModal(true)}
+              className="cal-masthead-new"
+            >
+              <Plus className="w-3 h-3" />
+              <span className="hidden sm:inline">New event</span>
+            </button>
         </div>
       </div>
+
+      <CalendarDateBar
+        currentDate={currentDate}
+        viewMode={viewMode}
+        onPrev={handlePrev}
+        onNext={handleNext}
+        onToday={handleToday}
+        onViewChange={(view) => setViewMode(view)}
+      />
 
       {/* Google reconnect banner — shown when the stored grant is stale/scope-short
           and only a consent reconnect can restore Calendar access. */}

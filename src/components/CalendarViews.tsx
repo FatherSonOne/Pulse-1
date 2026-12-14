@@ -236,11 +236,15 @@ const weekNumberForRow = (rowFirstDay: Date, weekStartsOn: WeekStart): number =>
 // color-mix in oklab so the rendering matches the design tokens' chroma curve.
 const getEventTypeStyle = (type?: string, _fallbackColor?: string): React.CSSProperties => {
   const hex = getEventTypeMeta(type).color;
+  // Pulse Cockpit (PR 1): no coloured side edge. The type colour lives on the
+  // type icon (via --cal-ev-hex, see .cal-event-typed in Calendar.css) and a
+  // faint tint + hairline keep blocks readable on the grid.
   return {
     backgroundColor: `color-mix(in oklab, ${hex} 8%, transparent)`,
-    boxShadow: `inset 1px 0 0 0 ${hex}, inset 0 0 0 1px color-mix(in oklab, ${hex} 22%, transparent)`,
+    boxShadow: `inset 0 0 0 1px color-mix(in oklab, ${hex} 22%, transparent)`,
     color: 'var(--cal-text)',
-  };
+    ['--cal-ev-hex' as string]: hex,
+  } as React.CSSProperties;
 };
 
 // Get icon class for event type
@@ -1133,6 +1137,78 @@ export const CalendarHeader: React.FC<CalendarHeaderProps> = ({
   );
 };
 
+/** Pulse Cockpit date bar (PR 1): prev / next / Today, the range title and a
+ *  Day / Week / Month / Year scale. Day opens the hybrid Today view for the
+ *  focused date. The day grid, Agenda and Timeline stay reachable by keyboard
+ *  (A, L) and the command palette; when one of them is active a small mono
+ *  label names it next to the title. CalendarHeader above is kept intact. */
+type CalendarViewMode = 'today' | 'year' | 'month' | 'week' | 'day' | 'agenda' | 'timeline';
+const SCALE_FOR_VIEW: Record<CalendarViewMode, 'day' | 'week' | 'month' | 'year'> = {
+  today: 'day', day: 'day', week: 'week', timeline: 'week', month: 'month', agenda: 'month', year: 'year',
+};
+const SUBVIEW_LABEL: Partial<Record<CalendarViewMode, string>> = {
+  day: 'Day grid', agenda: 'Agenda', timeline: 'Timeline',
+};
+
+export const formatCalendarRange = (viewMode: CalendarViewMode, currentDate: Date): string => {
+  switch (viewMode) {
+    case 'year':
+      return String(currentDate.getFullYear());
+    case 'month':
+    case 'agenda':
+      return `${MONTH_NAMES[currentDate.getMonth()]} ${currentDate.getFullYear()}`;
+    case 'week':
+    case 'timeline': {
+      const start = new Date(currentDate);
+      start.setDate(start.getDate() - start.getDay());
+      const end = new Date(start);
+      end.setDate(end.getDate() + 6);
+      if (start.getMonth() === end.getMonth()) {
+        return `${MONTH_NAMES[start.getMonth()]} ${start.getDate()} – ${end.getDate()}, ${start.getFullYear()}`;
+      }
+      return `${MONTH_NAMES_SHORT[start.getMonth()]} ${start.getDate()} – ${MONTH_NAMES_SHORT[end.getMonth()]} ${end.getDate()}, ${end.getFullYear()}`;
+    }
+    default:
+      return `${MONTH_NAMES[currentDate.getMonth()]} ${currentDate.getDate()}, ${currentDate.getFullYear()}`;
+  }
+};
+
+export const CalendarDateBar: React.FC<CalendarHeaderProps> = ({
+  currentDate, viewMode, onPrev, onNext, onToday, onViewChange,
+}) => {
+  const scale = SCALE_FOR_VIEW[viewMode];
+  const unit = scale === 'day' ? 'day' : scale;
+  const sub = SUBVIEW_LABEL[viewMode];
+  const scales: { id: 'day' | 'week' | 'month' | 'year'; label: string; view: CalendarViewMode; key: string }[] = [
+    { id: 'day', label: 'Day', view: 'today', key: 'D' },
+    { id: 'week', label: 'Week', view: 'week', key: 'W' },
+    { id: 'month', label: 'Month', view: 'month', key: 'M' },
+    { id: 'year', label: 'Year', view: 'year', key: 'Y' },
+  ];
+  return (
+    <div className="cal-datebar" role="toolbar" aria-label="Calendar controls">
+      <button className="cal-datebar-btn" onClick={onPrev} aria-label={`Previous ${unit}`}><ChevronLeft size={15} /></button>
+      <button className="cal-datebar-btn" onClick={onNext} aria-label={`Next ${unit}`}><ChevronRight size={15} /></button>
+      <button className="cal-datebar-today" onClick={onToday} aria-label="Go to today">Today</button>
+      <h2 className="cal-datebar-title" aria-live="polite" aria-atomic="true">{formatCalendarRange(viewMode, currentDate)}</h2>
+      {sub && <span className="cal-datebar-sub">{sub}</span>}
+      <div className="cal-scale" role="group" aria-label="Calendar scale">
+        {scales.map(s => (
+          <button
+            key={s.id}
+            className={`cal-scale-btn${scale === s.id ? ' active' : ''}`}
+            onClick={() => onViewChange(s.view)}
+            aria-pressed={scale === s.id}
+            title={`${s.label} (${s.key})`}
+          >
+            {s.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+};
+
 /** View switcher: primary buttons for Month + Day with an overflow popover
  *  exposing Year, Week, Agenda, and Timeline. Surfaces all six views without
  *  bloating the header — the keyboard shortcuts (Y/W/A/D/M) still work, and
@@ -1221,7 +1297,8 @@ export default {
   MonthView,
   WeekView,
   DayView,
-  CalendarHeader
+  CalendarHeader,
+  CalendarDateBar
 };
 
 // Export Agenda View
