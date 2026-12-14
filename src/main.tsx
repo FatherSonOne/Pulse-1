@@ -5,6 +5,7 @@ import { App as CapacitorApp } from '@capacitor/app'
 import { supabase } from './services/supabase'
 import './i18n';
 import PublicApp from './PublicApp'
+import { PulseToaster } from './components/toast/PulseToaster'
 import { initializeMonitoring } from './lib/monitoring'
 import './index.css'
 import './components/shared/PulseTypography.css'
@@ -415,6 +416,7 @@ if (E2E_MAP_HARNESS) {
   ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
       <PublicApp />
+      <PulseToaster />
     </React.StrictMode>
   )
 } else {
@@ -423,6 +425,9 @@ if (E2E_MAP_HARNESS) {
       <React.Suspense fallback={<AppBootFallback />}>
         <AppRoot />
       </React.Suspense>
+      {/* App-wide toast host (Signal Strip). Mounted at the root so toasts show
+          on the login screen and while the App chunk loads. */}
+      <PulseToaster />
     </React.StrictMode>
   )
 }

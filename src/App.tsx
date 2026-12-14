@@ -95,7 +95,6 @@ import { TrialGate } from './components/billing/TrialGate';
 import { DeletedWorkspaceInterstitial } from './components/settings/DeletedWorkspaceInterstitial';
 import { OrgOnboardingModal } from './components/settings/OrgOnboardingModal';
 import { ErrorBoundary } from './components/shared/ErrorBoundary';
-import { Toaster } from 'react-hot-toast';
 
 import { HelpCircle, Command as CommandIcon } from 'lucide-react';
 
@@ -1664,10 +1663,8 @@ const App: React.FC = () => {
     <FeatureProvider defaultMode="simple">
     <PulseAIProvider user={user} activeView={view}>
     <CommandPaletteProvider>
-      {/* Global toast host — required by useAIErrorHandler + other toast-using
-          components (emailStore, archiveStore, etc). Mounted once here so a
-          single Toaster serves the whole app. */}
-      <Toaster position="top-right" gutter={8} />
+      {/* Global toast host lives in main.tsx (<PulseToaster />) so toasts also
+          show on the login screen and before App mounts. */}
 
       <AppCommandRegistrar view={view} setView={setView} setSettingsSection={setSettingsSection} onNewTask={handleNewTask} onNewContact={handleNewContact} contacts={contacts} onOpenContact={handleOpenContact} onMessageContact={handleMessageContact} onMeetContact={handleMeetContact} onVoxContact={handleVoxContact} onRelayNavigate={handleRelayNavigate} onNewVox={handleNewVox} onComposeEmail={handleComposeEmail} onStartMeeting={handleStartMeeting} isDarkMode={isDarkMode} onToggleTheme={toggleTheme} onSignOut={logout} onTogglePulseAI={() => setShowPulseAI(prev => !prev)} onToggleSidebar={() => setIsSidebarCollapsed(prev => !prev)} onSectionAction={handleSectionAction} />
 

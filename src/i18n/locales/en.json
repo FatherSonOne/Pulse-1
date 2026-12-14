@@ -556,5 +556,26 @@
         "from_card_chain_format": "Forwarded by {{forwarder}}, originally shared by {{original}}"
       }
     }
+  },
+  "pulseToast": {
+    "kind": {
+      "success": "Done",
+      "error": "Error",
+      "warning": "Check",
+      "info": "Note",
+      "loading": "Working",
+      "update": "Update",
+      "ai": "Pulse AI"
+    },
+    "dismiss": "Dismiss notification",
+    "undo": "Undo",
+    "more": "{{count}} more",
+    "region": "Notifications",
+    "update": {
+      "message": "New version of Pulse is ready",
+      "detail": "Reload to apply it.",
+      "reload": "Reload",
+      "later": "Later"
+    }
   }
 }

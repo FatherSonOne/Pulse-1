@@ -1,0 +1,255 @@
+/* Pulse toasts — "A · Signal Strip" (/pulse-design, picked 2026-12-14).
+   Consumes var(--pulse-*) tokens only (src/styles/pulse-tokens.css). */
+
+/* ── Host: one positioner per position, stack inside ─────────────────── */
+.pulse-toaster {
+  position: fixed;
+  z-index: 10000;
+  display: flex;
+  pointer-events: none;
+  left: 12px;
+  right: 12px;
+  justify-content: center;
+  bottom: calc(16px + var(--pulse-bottom-bar, 0px));
+}
+.pulse-toaster.is-top { top: calc(12px + env(safe-area-inset-top, 0px)); bottom: auto; }
+@media (min-width: 768px) {
+  .pulse-toaster { bottom: 24px; left: 24px; right: 24px; }
+  .pulse-toaster.is-top { top: 20px; }
+  .pulse-toaster--bottom-left,
+  .pulse-toaster--top-left { justify-content: flex-start; }
+  .pulse-toaster--bottom-right,
+  .pulse-toaster--top-right { justify-content: flex-end; }
+}
+
+.pulse-toaster-stack {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+  max-width: min(760px, 100%);
+}
+.pulse-toaster:not(.is-top) .pulse-toaster-stack { flex-direction: column-reverse; }
+.pulse-toaster--bottom-left .pulse-toaster-stack,
+.pulse-toaster--top-left .pulse-toaster-stack { align-items: flex-start; }
+.pulse-toaster--bottom-right .pulse-toaster-stack,
+.pulse-toaster--top-right .pulse-toaster-stack { align-items: flex-end; }
+
+/* Ghost plates: the collapsed stack's "there is more behind this" edge. */
+.pulse-toast-ghost {
+  position: absolute;
+  left: 50%;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--pulse-surface-modal);
+  border: 1px solid var(--pulse-border-strong);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.pulse-toast-ghost--1 { width: 94%; top: -6px; opacity: 0.85; }
+.pulse-toast-ghost--2 { width: 88%; top: -12px; opacity: 0.55; }
+.pulse-toaster.is-top .pulse-toast-ghost { top: auto; }
+.pulse-toaster.is-top .pulse-toast-ghost--1 { bottom: -6px; }
+.pulse-toaster.is-top .pulse-toast-ghost--2 { bottom: -12px; }
+
+.pulse-toast-count {
+  position: absolute;
+  top: -22px;
+  right: 6px;
+  font-family: var(--pulse-font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  font-variant-numeric: var(--pulse-mono-numeric);
+  color: var(--pulse-ink-3);
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--pulse-surface-modal);
+  border: 1px solid var(--pulse-border);
+  white-space: nowrap;
+}
+.pulse-toaster.is-top .pulse-toast-count { top: auto; bottom: -24px; }
+
+/* ── Item wrapper: enter / exit motion ──────────────────────────────── */
+.pulse-toast-item {
+  position: relative;
+  max-width: 100%;
+  animation: pulse-toast-in var(--pulse-duration, 220ms) var(--pulse-ease) both;
+}
+.pulse-toaster.is-top .pulse-toast-item { animation-name: pulse-toast-in-top; }
+.pulse-toast-item.is-leaving { animation: pulse-toast-out 150ms ease-in both; pointer-events: none; }
+@keyframes pulse-toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes pulse-toast-in-top { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+@keyframes pulse-toast-out { to { opacity: 0; transform: scale(0.98); } }
+
+/* ── The strip ──────────────────────────────────────────────────────── */
+.pulse-toast {
+  --tone: var(--pulse-tone-neutral);
+  --tone-text: color-mix(in oklab, var(--tone) 72%, var(--pulse-ink));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 6px 6px 6px 12px;
+  background: var(--pulse-surface-modal);
+  color: var(--pulse-ink);
+  border: 1px solid var(--pulse-border-strong);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.12), var(--pulse-shadow-sm);
+  font-family: var(--pulse-font);
+  font-size: 13px;
+  line-height: 1.35;
+}
+.dark .pulse-toast { box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6), var(--pulse-shadow-sm); }
+
+.pulse-toast--success { --tone: var(--pulse-tone-positive); }
+.pulse-toast--error { --tone: var(--pulse-tone-overdue); }
+.pulse-toast--warning { --tone: var(--pulse-tone-warning); }
+.pulse-toast--info { --tone: var(--pulse-tone-info); }
+.pulse-toast--update { --tone: var(--pulse-rose); --tone-text: var(--pulse-rose-text); }
+/* Coral is reserved for AI provenance (CLAUDE.md). */
+.pulse-toast--ai { --tone: var(--pulse-coral, #fb7185); --tone-text: var(--pulse-coral-fg); }
+.dark .pulse-toast--ai { --tone-text: color-mix(in oklab, var(--pulse-coral, #fb7185) 60%, white); }
+
+.pulse-toast-icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--tone-text);
+  background: color-mix(in oklab, var(--tone) 12%, transparent);
+}
+.pulse-toast-icon.is-glyph { background: transparent; font-size: 14px; line-height: 1; }
+.pulse-toast--loading .pulse-toast-icon,
+.pulse-toast--ai .pulse-toast-icon { background: transparent; }
+
+.pulse-toast-spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  border: 2px solid color-mix(in oklab, var(--pulse-ink-3) 30%, transparent);
+  border-top-color: var(--pulse-ink-2);
+  animation: pulse-toast-spin 0.8s linear infinite;
+}
+@keyframes pulse-toast-spin { to { transform: rotate(360deg); } }
+.pulse-toast-ai-dot { width: 7px; height: 7px; border-radius: 999px; background: var(--tone); }
+
+.pulse-toast-chip {
+  flex: none;
+  font-family: var(--pulse-font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  padding: 2px 6px;
+  border-radius: 4px;
+  color: var(--tone-text);
+  background: color-mix(in oklab, var(--tone) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--tone) 20%, transparent);
+}
+.pulse-toast--neutral .pulse-toast-chip,
+.pulse-toast--loading .pulse-toast-chip { color: var(--pulse-ink-3); }
+
+.pulse-toast-text {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.pulse-toast-message { font-weight: 500; min-width: 0; overflow-wrap: anywhere; }
+.pulse-toast-detail {
+  color: var(--pulse-ink-3);
+  font-size: 12.5px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pulse-toast-divider { width: 1px; height: 20px; flex: none; background: var(--pulse-border-strong); }
+.pulse-toast-actions { display: flex; gap: 4px; flex: none; }
+
+.pulse-toast-btn,
+.pulse-toast-undo,
+.pulse-toast-close {
+  font: inherit;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, box-shadow var(--pulse-duration) var(--pulse-ease),
+    transform var(--pulse-duration) var(--pulse-ease);
+}
+.pulse-toast-btn:focus-visible,
+.pulse-toast-undo:focus-visible,
+.pulse-toast-close:focus-visible { outline: 2px solid var(--pulse-rose); outline-offset: 2px; }
+
+.pulse-toast-btn {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.pulse-toast-btn--primary { background: var(--pulse-rose); color: #fff; }
+.pulse-toast-btn--primary:hover { background: var(--pulse-rose-deep); box-shadow: var(--pulse-shadow-rose); transform: translateY(-1px); }
+.pulse-toast-btn--primary:active { transform: scale(0.97); }
+.pulse-toast-btn--secondary { border: 1px solid var(--pulse-border-strong); background: var(--pulse-surface); }
+.pulse-toast-btn--secondary:hover { background: var(--pulse-surface-raised); }
+.pulse-toast-btn--ghost { color: var(--pulse-ink-3); }
+.pulse-toast-btn--ghost:hover { background: var(--pulse-surface-raised); color: var(--pulse-ink); }
+
+.pulse-toast-undo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-family: var(--pulse-font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.pulse-toast-undo:hover { background: var(--pulse-surface-raised); }
+
+.pulse-toast-close {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--pulse-ink-3);
+}
+.pulse-toast-close:hover { background: var(--pulse-surface-raised); color: var(--pulse-ink); }
+
+/* Phone: drop the chip/detail, keep 44px touch targets. */
+@media (max-width: 767px) {
+  .pulse-toast { width: 100%; gap: 8px; }
+  .pulse-toast-chip,
+  .pulse-toast-detail,
+  .pulse-toast-divider { display: none; }
+  .pulse-toast-btn,
+  .pulse-toast-undo { height: 36px; }
+  .pulse-toast-close { width: 36px; height: 36px; }
+  .pulse-toaster-stack { width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse-toast-item,
+  .pulse-toast-item.is-leaving { animation: none; }
+  .pulse-toast-spinner { animation-duration: 2s; }
+  .pulse-toast-btn--primary:hover { transform: none; }
+}
+@media (max-width: 767px) { .pulse-toast-item { width: 100%; } }
