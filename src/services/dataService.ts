@@ -1337,6 +1337,9 @@ class DataService {
     endOfWeek.setDate(startOfWeek.getDate() + 7);
 
     const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    // PR-009 Phase 3b: completed tasks come from the canonical extracted_tasks
+    // store for the active workspace (the legacy `tasks` table is frozen).
+    const workspaceId = getCurrentWorkspaceId();
     const weeklyData: { day: string; tasks: number; messages: number; meetings: number; date: Date }[] = [];
 
     for (let i = 0; i < 7; i++) {
@@ -1346,13 +1349,15 @@ class DataService {
       dayEnd.setDate(dayStart.getDate() + 1);
 
       // Count completed tasks for this day
-      const { count: tasksCount } = await supabase
-        .from('tasks')
-        .select('*', { count: 'exact', head: true })
-        .eq('user_id', this.getUserId())
-        .eq('completed', true)
-        .gte('updated_at', dayStart.toISOString())
-        .lt('updated_at', dayEnd.toISOString());
+      const { count: tasksCount } = workspaceId
+        ? await supabase
+            .from('extracted_tasks')
+            .select('*', { count: 'exact', head: true })
+            .eq('workspace_id', workspaceId)
+            .eq('status', 'done')
+            .gte('completed_at', dayStart.toISOString())
+            .lt('completed_at', dayEnd.toISOString())
+        : { count: 0 };
 
       // Count messages for this day
       const { count: messagesCount } = await supabase
@@ -1399,19 +1404,29 @@ class DataService {
     const tomorrow = new Date(today);
     tomorrow.setDate(today.getDate() + 1);
 
-    // Tasks completed today
-    const { count: tasksCompletedToday } = await supabase
-      .from('tasks')
-      .select('*', { count: 'exact', head: true })
-      .eq('user_id', this.getUserId())
-      .eq('completed', true)
-      .gte('updated_at', today.toISOString());
+    // PR-009 Phase 3b: task counts come from the canonical extracted_tasks
+    // store for the active workspace.
+    const workspaceId = getCurrentWorkspaceId();
 
-    // Total tasks
-    const { count: totalTasks } = await supabase
-      .from('tasks')
-      .select('*', { count: 'exact', head: true })
-      .eq('user_id', this.getUserId());
+    // Tasks completed today
+    const { count: tasksCompletedToday } = workspaceId
+      ? await supabase
+          .from('extracted_tasks')
+          .select('*', { count: 'exact', head: true })
+          .eq('workspace_id', workspaceId)
+          .eq('status', 'done')
+          .gte('completed_at', today.toISOString())
+      : { count: 0 };
+
+    // Total tasks (live: not archived, not cancelled)
+    const { count: totalTasks } = workspaceId
+      ? await supabase
+          .from('extracted_tasks')
+          .select('*', { count: 'exact', head: true })
+          .eq('workspace_id', workspaceId)
+          .is('archived_at', null)
+          .neq('status', 'cancelled')
+      : { count: 0 };
 
     // Messages sent today
     const { count: sentMessages } = await supabase
@@ -1472,16 +1487,22 @@ class DataService {
     const tomorrow = new Date(today);
     tomorrow.setDate(today.getDate() + 1);
 
-    // Get urgent/high priority tasks due today or overdue
-    const { data: urgentTasks } = await supabase
-      .from('tasks')
-      .select('*')
-      .eq('user_id', this.getUserId())
-      .eq('completed', false)
-      .in('priority', ['urgent', 'high'])
-      .lte('due_date', tomorrow.toISOString())
-      .order('due_date')
-      .limit(3);
+    // Get urgent/high priority open tasks due today or overdue
+    // (PR-009 Phase 3b: canonical extracted_tasks for the active workspace)
+    const workspaceId = getCurrentWorkspaceId();
+    const { data: urgentTasks } = workspaceId
+      ? await supabase
+          .from('extracted_tasks')
+          .select('*')
+          .eq('workspace_id', workspaceId)
+          .is('archived_at', null)
+          .neq('status', 'done')
+          .neq('status', 'cancelled')
+          .in('priority', ['urgent', 'high'])
+          .lte('deadline', tomorrow.toISOString())
+          .order('deadline')
+          .limit(3)
+      : { data: null };
 
     if (urgentTasks) {
       for (const task of urgentTasks) {
@@ -1490,7 +1511,7 @@ class DataService {
           id: task.id,
           title: task.title,
           urgency: task.priority || 'medium',
-          dueTime: task.due_date ? new Date(task.due_date) : undefined,
+          dueTime: task.deadline ? new Date(task.deadline) : undefined,
         });
       }
     }

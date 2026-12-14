@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { getCurrentWorkspaceId } from './ai/getWorkspaceId';
 import searchQueryParser from './searchQueryParser';
 
 /**
@@ -52,6 +53,17 @@ export interface SearchSortOptions {
 export interface SearchSourceError {
   source: string;
   error: string;
+}
+
+/**
+ * PR-009 Phase 3b: PostgREST `or` filter for a task text search. Characters
+ * that would break the filter grammar (commas, parentheses, quotes, wildcards)
+ * become spaces; an empty result means "nothing to search".
+ */
+export function taskSearchOrFilter(query: string): string | null {
+  const term = query.replace(/[,()"\\%_*]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!term) return null;
+  return `title.ilike.%${term}%,description.ilike.%${term}%`;
 }
 
 export class UnifiedSearchService {
@@ -458,30 +470,37 @@ export class UnifiedSearchService {
   }
 
   /**
-   * Search tasks table
+   * Search tasks (PR-009 Phase 3b: the canonical extracted_tasks store for the
+   * active workspace; extracted_tasks has no search_vector, so title and
+   * description are matched with ilike).
    */
   private async searchTasks(
     query: string,
-    userId: string,
+    _userId: string,
     filters?: SearchFilters
   ): Promise<SearchResult[]> {
+    const workspaceId = getCurrentWorkspaceId();
+    const orFilter = taskSearchOrFilter(query);
+    if (!workspaceId || !orFilter) return [];
+
     let searchQuery = supabase
-      .from('tasks')
+      .from('extracted_tasks')
       .select('*')
-      .eq('user_id', userId)
-      .textSearch('search_vector', query, { type: 'websearch', config: 'english' });
+      .eq('workspace_id', workspaceId)
+      .is('archived_at', null)
+      .or(orFilter);
 
     if (filters?.dateFrom) {
-      searchQuery = searchQuery.gte('created_at', filters.dateFrom.toISOString());
+      searchQuery = searchQuery.gte('extracted_at', filters.dateFrom.toISOString());
     }
     if (filters?.dateTo) {
-      searchQuery = searchQuery.lte('created_at', filters.dateTo.toISOString());
+      searchQuery = searchQuery.lte('extracted_at', filters.dateTo.toISOString());
     }
     if (filters?.priority) {
       searchQuery = searchQuery.eq('priority', filters.priority);
     }
 
-    const { data, error } = await searchQuery.order('created_at', { ascending: false }).limit(100);
+    const { data, error } = await searchQuery.order('extracted_at', { ascending: false }).limit(100);
 
     if (error) {
       console.error('Error searching tasks:', error);
@@ -492,13 +511,14 @@ export class UnifiedSearchService {
       id: task.id,
       type: 'task' as SearchResultType,
       title: task.title,
-      content: `Task — ${task.completed ? 'Completed' : 'Pending'}`,
-      timestamp: new Date(task.created_at),
+      content: `Task — ${task.status === 'done' ? 'Completed' : 'Pending'}`,
+      timestamp: new Date(task.extracted_at),
       metadata: {
-        completed: task.completed,
-        dueDate: task.due_date,
+        completed: task.status === 'done',
+        dueDate: task.deadline,
         priority: task.priority,
-        listId: task.list_id,
+        status: task.status,
+        listId: task.metadata?.list_id,
       },
     }));
   }
