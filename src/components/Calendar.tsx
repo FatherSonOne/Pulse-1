@@ -986,6 +986,7 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
           if (showShortcutsHelp) { setShowShortcutsHelp(false); break; }
           if (showJumpToDate)    { setShowJumpToDate(false);    break; }
           if (focusMode)         { setFocusMode(false);         break; }
+          if (showEventDetail)   { setShowEventDetail(false);   break; }
           setShowAIPanel(false);
           setShowCalendarSettings(false);
           break;
@@ -994,7 +995,7 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [showEventModal, showDayDetail, showShortcutsHelp, showJumpToDate, focusMode, selectedEvent, handlePrev, handleNext, handleToday, softDeleteEvent]);
+  }, [showEventModal, showDayDetail, showShortcutsHelp, showJumpToDate, focusMode, showEventDetail, selectedEvent, handlePrev, handleNext, handleToday, softDeleteEvent]);
 
   // Swipe gesture navigation
   const navigateNext = useCallback(() => {
@@ -1833,6 +1834,351 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
   }, [viewMode, currentDate, showEventDetail, selectedEvent]);
   useEffect(() => () => writeCalendarUrlState(null), []);
 
+  // Cockpit PR 2: event detail renders in a right rail on wide desktop (not in
+  // the Day/Today view, which has its own rail). Same body as the modal.
+  const [wideForRail, setWideForRail] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(min-width: 1024px)').matches : false);
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const onChange = () => setWideForRail(mq.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
+  const showEventRail = wideForRail && !isMobile && viewMode !== 'today';
+
+  const renderEventDetail = () => {
+    if (!selectedEvent) return null;
+    return (
+      <>
+                  {/* Cockpit PR 2: Pulse header (was a ${selectedEvent.color} banner). */}
+                  <div className="cal-detail-head">
+                    <div className="cal-detail-meta">
+                      {(() => {
+                        const typeMeta = allEventTypes.find(t => t.id === selectedEvent.type);
+                        return (
+                          <span className="cal-detail-pill" style={typeMeta ? ({ ['--cal-ev-hex' as string]: typeMeta.color } as React.CSSProperties) : undefined}>
+                            {typeMeta && <i className={`fa-solid ${typeMeta.icon} cal-detail-pill-icon`} aria-hidden="true" />}
+                            {typeMeta ? typeMeta.name : 'Event'}
+                          </span>
+                        );
+                      })()}
+                      {selectedEvent.source === 'google' && <span className="cal-detail-pill"><ExternalLink className="w-2.5 h-2.5" />Google</span>}
+                      {selectedEvent.source === 'outlook' && <span className="cal-detail-pill"><Grid3X3 className="w-2.5 h-2.5" />Outlook</span>}
+                      {/* Conflict badge — shown when this event overlaps a cross-provider duplicate */}
+                      {syncConflicts.some(c => c.eventA.id === selectedEvent.id || c.eventB.id === selectedEvent.id) && (
+                        <span className="cal-detail-pill cal-detail-pill-warn">
+                          <AlertTriangle className="w-2.5 h-2.5" />
+                          Possible duplicate
+                        </span>
+                      )}
+                      <button onClick={() => setShowEventDetail(false)} className="cal-detail-close" aria-label="Close event details" title="Close (Esc)">
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <h3 className="cal-detail-title">{selectedEvent.title}</h3>
+                    <div className="cal-detail-when">
+                      {selectedEvent.start.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
+                      {' · '}
+                      {selectedEvent.allDay ? 'All day' : `${selectedEvent.start.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} – ${selectedEvent.end.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`}
+                    </div>
+                  </div>
+                  {/* Tab bar */}
+                  <div className="cal-detail-tabs">
+                    {(['details', 'attendees', 'comments'] as const).map(tab => (
+                      <button
+                        key={tab}
+                        onClick={() => setEventDetailTab(tab)}
+                        className={`cal-detail-tab${eventDetailTab === tab ? ' active' : ''}`}
+                        aria-pressed={eventDetailTab === tab}
+                      >
+                        {tab === 'details' ? 'Details' : tab === 'attendees' ? 'Attendees' : 'Comments'}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="p-6">
+                    {/* ── DETAILS TAB ────────────────────────────────── */}
+                    {eventDetailTab === 'details' && (
+                    <div className="space-y-4">
+                    {/* Time */}
+                    <div className="flex items-center gap-3 text-sm">
+                      <Clock className="text-zinc-400 w-5" />
+                      <div className="dark:text-white">
+                        {selectedEvent.allDay ? (
+                          <span>All day</span>
+                        ) : (
+                          <span>
+                            {selectedEvent.start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} -
+                            {selectedEvent.end.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          </span>
+                        )}
+                        <div className="text-zinc-500 text-xs">
+                          {selectedEvent.start.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Meeting Link — Pulse Meet gets a native Join button; others open external */}
+                    {selectedEvent.meetLink && (() => {
+                      const link = selectedEvent.meetLink!;
+                      const isPulseMeet = link.includes('/meet/pulse-');
+                      const now = new Date();
+                      const minsUntilStart = (selectedEvent.start.getTime() - now.getTime()) / 60000;
+                      const isActive = minsUntilStart <= 15 && now < selectedEvent.end;
+                      const roomName = isPulseMeet ? link.split('/meet/')[1] : null;
+
+                      if (isPulseMeet) {
+                        return (
+                          <div className="space-y-2">
+                            {/* Join button */}
+                            <button
+                              type="button"
+                              onClick={() => { window.location.href = link; }}
+                              className={`w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-semibold text-sm transition-all ${
+                                isActive
+                                  ? 'bg-(--pulse-rose) hover:bg-(--pulse-rose-deep) text-white shadow-lg shadow-[0_8px_24px_rgba(244,63,94,0.20)]'
+                                  : 'bg-(--pulse-rose-soft) hover:bg-(--pulse-rose-glow) text-(--pulse-rose) border border-(--pulse-rose-glow)'
+                              }`}
+                            >
+                              <Video size={15} />
+                              {isActive ? 'Join Now: Pulse Meet' : minsUntilStart > 0 ? `Join in ${Math.round(minsUntilStart)} min` : 'Join Pulse Meet'}
+                            </button>
+                            {/* Copy + room code row */}
+                            <div className="flex items-center gap-2">
+                              <span className="flex-1 text-[11px] text-zinc-400 dark:text-zinc-500 truncate font-mono">
+                                {window.location.origin}{link}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => navigator.clipboard.writeText(`${window.location.origin}${link}`).catch(() => {})}
+                                title="Copy link"
+                                className="shrink-0 p-1 rounded-sm text-zinc-400 hover:text-(--pulse-rose) transition"
+                              >
+                                <Copy size={12} />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      }
+
+                      // External provider link
+                      const label = link.includes('meet.google') ? 'Join Google Meet' :
+                                    link.includes('teams.microsoft') ? 'Join Teams Meeting' :
+                                    link.includes('zoom.us') ? 'Join Zoom Meeting' :
+                                    'Join Meeting';
+                      return (
+                        <div className="flex items-center gap-3 text-sm">
+                          <Video className="text-zinc-400 w-5 shrink-0" />
+                          <div className="flex items-center gap-2 flex-1 min-w-0">
+                            <a
+                              href={link}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-(--pulse-rose) hover:underline font-medium truncate"
+                            >
+                              {label}
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => navigator.clipboard.writeText(link).catch(() => {})}
+                              title="Copy link"
+                              className="shrink-0 w-6 h-6 flex items-center justify-center rounded-md text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition"
+                            >
+                              <Copy size={11} />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })()}
+
+                    {/* Location */}
+                    {selectedEvent.location && (
+                      <div className="flex items-center gap-3 text-sm">
+                        <MapPin className="text-zinc-400 w-5" />
+                        <span className="dark:text-white">{selectedEvent.location}</span>
+                      </div>
+                    )}
+
+                    {/* Organizer */}
+                    {selectedEvent.organizer && (
+                      <div className="flex items-center gap-3 text-sm">
+                        <UserCog className="text-zinc-400 w-5" />
+                        <span className="dark:text-white">
+                          Organized by {selectedEvent.organizer.displayName || selectedEvent.organizer.email}
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Attendees — avatar chips with response status */}
+                    {selectedEvent.attendeesDetailed && selectedEvent.attendeesDetailed.length > 0 ? (
+                      <div className="flex items-start gap-3 text-sm">
+                        <Users className="text-zinc-400 w-5 mt-1" />
+                        <div className="flex-1">
+                          <div className="text-xs text-zinc-500 dark:text-zinc-400 mb-2">
+                            {selectedEvent.attendeesDetailed.length} attendee{selectedEvent.attendeesDetailed.length !== 1 ? 's' : ''}
+                            {' · '}{selectedEvent.attendeesDetailed.filter(a => a.responseStatus === 'accepted').length} accepted
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            {selectedEvent.attendeesDetailed.map((attendee, i) => {
+                              const name = attendee.displayName || attendee.email || '?';
+                              const initials = name.split(' ').map((w: string) => w[0]).slice(0, 2).join('').toUpperCase();
+                              const statusColor =
+                                attendee.responseStatus === 'accepted'  ? 'ring-green-400' :
+                                attendee.responseStatus === 'declined'  ? 'ring-red-400' :
+                                attendee.responseStatus === 'tentative' ? 'ring-amber-400' :
+                                'ring-zinc-300 dark:ring-zinc-600';
+                              const isOrganizer = selectedEvent.organizer?.email && attendee.email === selectedEvent.organizer.email;
+                              return (
+                                <div key={i} title={`${name}: ${attendee.responseStatus || 'pending'}`} className="flex items-center gap-1.5">
+                                  <div className={`w-7 h-7 rounded-full bg-zinc-100 dark:bg-zinc-800 ring-2 ${statusColor} ${isOrganizer ? 'shadow-[inset_0_0_0_1px_var(--cal-accent)]' : ''} flex items-center justify-center text-zinc-600 dark:text-zinc-300 text-[10px] font-bold shrink-0`}>
+                                    {initials}
+                                  </div>
+                                  <span className="text-xs text-zinc-600 dark:text-zinc-300 max-w-[80px] truncate">{name.split(' ')[0]}</span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+                    ) : selectedEvent.attendees && selectedEvent.attendees.length > 0 && (
+                      <div className="flex items-start gap-3 text-sm">
+                        <Users className="text-zinc-400 w-5 mt-1" />
+                        <div className="flex-1">
+                          <div className="text-xs text-zinc-500 dark:text-zinc-400 mb-2">
+                            {selectedEvent.attendees.length} attendee{selectedEvent.attendees.length !== 1 ? 's' : ''}
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            {selectedEvent.attendees.map((a, i) => {
+                              const initials = a.split(/[@\s]/).filter(Boolean).map((w: string) => w[0]).slice(0, 2).join('').toUpperCase() || '?';
+                              return (
+                                <div key={i} title={a} className="flex items-center gap-1.5">
+                                  <div className="w-7 h-7 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-600 dark:text-zinc-300 text-[10px] font-bold shrink-0">
+                                    {initials}
+                                  </div>
+                                  <span className="text-xs text-zinc-600 dark:text-zinc-300 max-w-[80px] truncate">{a.split('@')[0]}</span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Recurrence */}
+                    {selectedEvent.recurrence && selectedEvent.recurrence.length > 0 && (
+                      <div className="flex items-center gap-3 text-sm">
+                        <Repeat className="text-zinc-400 w-5" />
+                        <span className="dark:text-white text-zinc-600">Recurring event</span>
+                      </div>
+                    )}
+
+                    {/* Reminders */}
+                    {selectedEvent.reminders && !selectedEvent.reminders.useDefault && selectedEvent.reminders.overrides && (
+                      <div className="flex items-start gap-3 text-sm">
+                        <Bell className="text-zinc-400 w-5 mt-0.5" />
+                        <div className="flex-1">
+                          {selectedEvent.reminders.overrides.map((reminder, i) => (
+                            <div key={i} className="text-zinc-500 text-xs">
+                              {reminder.method === 'email' ? 'Email' : 'Notification'} - {reminder.minutes} min before
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Description */}
+                    {selectedEvent.description && (
+                      <div className="flex items-start gap-3 text-sm">
+                        <AlignLeft className="text-zinc-400 w-5" />
+                        <p className="text-zinc-600 dark:text-zinc-400 whitespace-pre-wrap">{selectedEvent.description}</p>
+                      </div>
+                    )}
+
+                    {/* Open in Google Calendar */}
+                    {selectedEvent.htmlLink && (
+                      <div className="pt-2">
+                        <a
+                          href={selectedEvent.htmlLink}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-xs text-blue-500 hover:underline flex items-center gap-1"
+                        >
+                          <ExternalLink />
+                          Open in Google Calendar
+                        </a>
+                      </div>
+                    )}
+
+                    </div>
+                    )}
+
+                    {/* ── ATTENDEES TAB ──────────────────────────────── */}
+                    {eventDetailTab === 'attendees' && (
+                      <RSVPPanel
+                        eventId={selectedEvent.id}
+                        // Real organizer check (#132): the manage UI (invite / remove)
+                        // is gated to the event owner. A local event the user created
+                        // has no external organizer; a synced event carries the
+                        // organizer's email, so only a match grants organizer rights.
+                        // (RLS independently enforces this server-side.)
+                        isOrganizer={
+                          !selectedEvent.organizer?.email ||
+                          (!!currentUserEmail &&
+                            selectedEvent.organizer.email.toLowerCase() === currentUserEmail.toLowerCase())
+                        }
+                      />
+                    )}
+
+                    {/* ── COMMENTS TAB ───────────────────────────────── */}
+                    {eventDetailTab === 'comments' && (
+                      <div className="min-h-[280px]">
+                        <EventCommentThread
+                          eventId={selectedEvent.id}
+                          currentUserId={currentUserId}
+                        />
+                      </div>
+                    )}
+
+                    {/* Action Buttons */}
+                    <div className="pt-4 border-t border-zinc-100 dark:border-zinc-800 flex gap-2">
+                      <button
+                        onClick={() => {
+                          setEditingEvent(selectedEvent);
+                          setNewEventTitle(selectedEvent.title);
+                          setNewEventDate(selectedEvent.start.toISOString().split('T')[0]);
+                          setNewEventTime(selectedEvent.start.toTimeString().slice(0, 5));
+                          setNewEventDesc(selectedEvent.description || '');
+                          setNewEventColor(selectedEvent.color);
+                          setNewEventType(selectedEvent.type);
+                          setShowEventDetail(false);
+                          setShowEventModal(true);
+                        }}
+                        className="flex-1 px-4 py-2 bg-zinc-100 dark:bg-zinc-800 rounded-lg text-sm font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition flex items-center justify-center gap-2"
+                      >
+                        <Pen className="text-xs" /> Edit
+                      </button>
+                      <button
+                        onClick={() => {
+                          // Route through softDeleteEvent so all three deletion
+                          // paths (keyboard, context menu, modal) share the
+                          // same 6s deferred-undo window and remote-sync
+                          // semantics.
+                          softDeleteEvent(selectedEvent);
+                          setSelectedEvent(null);
+                          setShowEventDetail(false);
+                        }}
+                        className="px-4 py-2 bg-red-50 dark:bg-red-900/20 rounded-lg text-sm font-medium text-red-600 hover:bg-red-100 dark:hover:bg-red-900/40 transition flex items-center justify-center gap-2"
+                      >
+                        <Trash2 className="text-xs" /> Delete
+                      </button>
+                    </div>
+                  </div>
+      </>
+    );
+  };
+
   // ─── Command palette registration ──────────────────────────────────────────
   // Calendar contributes view-switching, today, create-event, and a dynamic
   // event-finder provider. All scoped to 'calendar:*' so they unmount cleanly.
@@ -2343,334 +2689,13 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
         onOpenCustomTypesManager={() => setShowCustomTypesManager(true)}
       />
 
-      {/* Event Detail Modal - Enhanced with Google Calendar fields */}
-      {showEventDetail && selectedEvent && (
+      {/* Event detail. Cockpit PR 2: one shared body (renderEventDetail) shown
+          in a right rail beside the grid on wide desktop, or in the original
+          centred modal on phone, tablet and the Day (Today) view. */}
+      {showEventDetail && selectedEvent && !showEventRail && (
           <div className="absolute inset-0 z-50 bg-zinc-950/70 backdrop-blur-xs flex items-center justify-center animate-fade-in p-4">
               <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl w-full max-w-md shadow-2xl animate-scale-in overflow-hidden max-h-[90vh] overflow-y-auto">
-                  <div className={`${selectedEvent.color} p-6`}>
-                    <div className="flex items-start justify-between">
-                      <div>
-                        <div className="flex items-center gap-2 text-white/80 font-mono text-[10px] tracking-widest uppercase font-semibold mb-1">
-                          {(() => {
-                            const typeMeta = allEventTypes.find(t => t.id === selectedEvent.type);
-                            return typeMeta ? (
-                              <>
-                                <i className={`fa-solid ${typeMeta.icon}`} aria-hidden="true" />
-                                <span>{typeMeta.name}</span>
-                              </>
-                            ) : <span>Event</span>;
-                          })()}
-                          {selectedEvent.source === 'google' && <ExternalLink className="ml-1" />}
-                          {selectedEvent.source === 'outlook' && <Grid3X3 className="ml-1" />}
-                        </div>
-                        <h3 className="text-xl font-bold text-white">{selectedEvent.title}</h3>
-                        {/* Conflict badge — shown when this event overlaps a cross-provider duplicate */}
-                        {syncConflicts.some(c => c.eventA.id === selectedEvent.id || c.eventB.id === selectedEvent.id) && (
-                          <div className="mt-2 inline-flex items-center gap-1.5 px-2 py-1 bg-amber-400/30 border border-amber-300/50 rounded-full font-mono text-[10px] font-semibold text-amber-100 uppercase tracking-widest">
-                            <AlertTriangle className="text-[9px]" />
-                            Possible duplicate
-                          </div>
-                        )}
-                      </div>
-                      <button onClick={() => setShowEventDetail(false)} className="text-white/80 hover:text-white">
-                        <X />
-                      </button>
-                    </div>
-                  </div>
-                  {/* Tab bar */}
-                  <div className="flex border-b border-zinc-100 dark:border-zinc-800 px-4">
-                    {(['details', 'attendees', 'comments'] as const).map(tab => (
-                      <button
-                        key={tab}
-                        onClick={() => setEventDetailTab(tab)}
-                        className={`px-4 py-2.5 font-mono text-[10px] font-semibold uppercase tracking-widest border-b-2 transition -mb-px ${
-                          eventDetailTab === tab
-                            ? 'border-(--pulse-rose) text-(--pulse-rose)'
-                            : 'border-transparent text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300'
-                        }`}
-                      >
-                        {tab === 'details' ? 'Details' : tab === 'attendees' ? 'Attendees' : 'Comments'}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="p-6">
-                    {/* ── DETAILS TAB ────────────────────────────────── */}
-                    {eventDetailTab === 'details' && (
-                    <div className="space-y-4">
-                    {/* Time */}
-                    <div className="flex items-center gap-3 text-sm">
-                      <Clock className="text-zinc-400 w-5" />
-                      <div className="dark:text-white">
-                        {selectedEvent.allDay ? (
-                          <span>All day</span>
-                        ) : (
-                          <span>
-                            {selectedEvent.start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} -
-                            {selectedEvent.end.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                          </span>
-                        )}
-                        <div className="text-zinc-500 text-xs">
-                          {selectedEvent.start.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Meeting Link — Pulse Meet gets a native Join button; others open external */}
-                    {selectedEvent.meetLink && (() => {
-                      const link = selectedEvent.meetLink!;
-                      const isPulseMeet = link.includes('/meet/pulse-');
-                      const now = new Date();
-                      const minsUntilStart = (selectedEvent.start.getTime() - now.getTime()) / 60000;
-                      const isActive = minsUntilStart <= 15 && now < selectedEvent.end;
-                      const roomName = isPulseMeet ? link.split('/meet/')[1] : null;
-
-                      if (isPulseMeet) {
-                        return (
-                          <div className="space-y-2">
-                            {/* Join button */}
-                            <button
-                              type="button"
-                              onClick={() => { window.location.href = link; }}
-                              className={`w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-semibold text-sm transition-all ${
-                                isActive
-                                  ? 'bg-(--pulse-rose) hover:bg-(--pulse-rose-deep) text-white shadow-lg shadow-[0_8px_24px_rgba(244,63,94,0.20)]'
-                                  : 'bg-(--pulse-rose-soft) hover:bg-(--pulse-rose-glow) text-(--pulse-rose) border border-(--pulse-rose-glow)'
-                              }`}
-                            >
-                              <Video size={15} />
-                              {isActive ? 'Join Now: Pulse Meet' : minsUntilStart > 0 ? `Join in ${Math.round(minsUntilStart)} min` : 'Join Pulse Meet'}
-                            </button>
-                            {/* Copy + room code row */}
-                            <div className="flex items-center gap-2">
-                              <span className="flex-1 text-[11px] text-zinc-400 dark:text-zinc-500 truncate font-mono">
-                                {window.location.origin}{link}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => navigator.clipboard.writeText(`${window.location.origin}${link}`).catch(() => {})}
-                                title="Copy link"
-                                className="shrink-0 p-1 rounded-sm text-zinc-400 hover:text-(--pulse-rose) transition"
-                              >
-                                <Copy size={12} />
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      }
-
-                      // External provider link
-                      const label = link.includes('meet.google') ? 'Join Google Meet' :
-                                    link.includes('teams.microsoft') ? 'Join Teams Meeting' :
-                                    link.includes('zoom.us') ? 'Join Zoom Meeting' :
-                                    'Join Meeting';
-                      return (
-                        <div className="flex items-center gap-3 text-sm">
-                          <Video className="text-zinc-400 w-5 shrink-0" />
-                          <div className="flex items-center gap-2 flex-1 min-w-0">
-                            <a
-                              href={link}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-(--pulse-rose) hover:underline font-medium truncate"
-                            >
-                              {label}
-                            </a>
-                            <button
-                              type="button"
-                              onClick={() => navigator.clipboard.writeText(link).catch(() => {})}
-                              title="Copy link"
-                              className="shrink-0 w-6 h-6 flex items-center justify-center rounded-md text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition"
-                            >
-                              <Copy size={11} />
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })()}
-
-                    {/* Location */}
-                    {selectedEvent.location && (
-                      <div className="flex items-center gap-3 text-sm">
-                        <MapPin className="text-zinc-400 w-5" />
-                        <span className="dark:text-white">{selectedEvent.location}</span>
-                      </div>
-                    )}
-
-                    {/* Organizer */}
-                    {selectedEvent.organizer && (
-                      <div className="flex items-center gap-3 text-sm">
-                        <UserCog className="text-zinc-400 w-5" />
-                        <span className="dark:text-white">
-                          Organized by {selectedEvent.organizer.displayName || selectedEvent.organizer.email}
-                        </span>
-                      </div>
-                    )}
-
-                    {/* Attendees — avatar chips with response status */}
-                    {selectedEvent.attendeesDetailed && selectedEvent.attendeesDetailed.length > 0 ? (
-                      <div className="flex items-start gap-3 text-sm">
-                        <Users className="text-zinc-400 w-5 mt-1" />
-                        <div className="flex-1">
-                          <div className="text-xs text-zinc-500 dark:text-zinc-400 mb-2">
-                            {selectedEvent.attendeesDetailed.length} attendee{selectedEvent.attendeesDetailed.length !== 1 ? 's' : ''}
-                            {' · '}{selectedEvent.attendeesDetailed.filter(a => a.responseStatus === 'accepted').length} accepted
-                          </div>
-                          <div className="flex flex-wrap gap-2">
-                            {selectedEvent.attendeesDetailed.map((attendee, i) => {
-                              const name = attendee.displayName || attendee.email || '?';
-                              const initials = name.split(' ').map((w: string) => w[0]).slice(0, 2).join('').toUpperCase();
-                              const statusColor =
-                                attendee.responseStatus === 'accepted'  ? 'ring-green-400' :
-                                attendee.responseStatus === 'declined'  ? 'ring-red-400' :
-                                attendee.responseStatus === 'tentative' ? 'ring-amber-400' :
-                                'ring-zinc-300 dark:ring-zinc-600';
-                              const isOrganizer = selectedEvent.organizer?.email && attendee.email === selectedEvent.organizer.email;
-                              return (
-                                <div key={i} title={`${name}: ${attendee.responseStatus || 'pending'}`} className="flex items-center gap-1.5">
-                                  <div className={`w-7 h-7 rounded-full bg-zinc-100 dark:bg-zinc-800 ring-2 ${statusColor} ${isOrganizer ? 'shadow-[inset_0_0_0_1px_var(--cal-accent)]' : ''} flex items-center justify-center text-zinc-600 dark:text-zinc-300 text-[10px] font-bold shrink-0`}>
-                                    {initials}
-                                  </div>
-                                  <span className="text-xs text-zinc-600 dark:text-zinc-300 max-w-[80px] truncate">{name.split(' ')[0]}</span>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      </div>
-                    ) : selectedEvent.attendees && selectedEvent.attendees.length > 0 && (
-                      <div className="flex items-start gap-3 text-sm">
-                        <Users className="text-zinc-400 w-5 mt-1" />
-                        <div className="flex-1">
-                          <div className="text-xs text-zinc-500 dark:text-zinc-400 mb-2">
-                            {selectedEvent.attendees.length} attendee{selectedEvent.attendees.length !== 1 ? 's' : ''}
-                          </div>
-                          <div className="flex flex-wrap gap-2">
-                            {selectedEvent.attendees.map((a, i) => {
-                              const initials = a.split(/[@\s]/).filter(Boolean).map((w: string) => w[0]).slice(0, 2).join('').toUpperCase() || '?';
-                              return (
-                                <div key={i} title={a} className="flex items-center gap-1.5">
-                                  <div className="w-7 h-7 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-600 dark:text-zinc-300 text-[10px] font-bold shrink-0">
-                                    {initials}
-                                  </div>
-                                  <span className="text-xs text-zinc-600 dark:text-zinc-300 max-w-[80px] truncate">{a.split('@')[0]}</span>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Recurrence */}
-                    {selectedEvent.recurrence && selectedEvent.recurrence.length > 0 && (
-                      <div className="flex items-center gap-3 text-sm">
-                        <Repeat className="text-zinc-400 w-5" />
-                        <span className="dark:text-white text-zinc-600">Recurring event</span>
-                      </div>
-                    )}
-
-                    {/* Reminders */}
-                    {selectedEvent.reminders && !selectedEvent.reminders.useDefault && selectedEvent.reminders.overrides && (
-                      <div className="flex items-start gap-3 text-sm">
-                        <Bell className="text-zinc-400 w-5 mt-0.5" />
-                        <div className="flex-1">
-                          {selectedEvent.reminders.overrides.map((reminder, i) => (
-                            <div key={i} className="text-zinc-500 text-xs">
-                              {reminder.method === 'email' ? 'Email' : 'Notification'} - {reminder.minutes} min before
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Description */}
-                    {selectedEvent.description && (
-                      <div className="flex items-start gap-3 text-sm">
-                        <AlignLeft className="text-zinc-400 w-5" />
-                        <p className="text-zinc-600 dark:text-zinc-400 whitespace-pre-wrap">{selectedEvent.description}</p>
-                      </div>
-                    )}
-
-                    {/* Open in Google Calendar */}
-                    {selectedEvent.htmlLink && (
-                      <div className="pt-2">
-                        <a
-                          href={selectedEvent.htmlLink}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-xs text-blue-500 hover:underline flex items-center gap-1"
-                        >
-                          <ExternalLink />
-                          Open in Google Calendar
-                        </a>
-                      </div>
-                    )}
-
-                    </div>
-                    )}
-
-                    {/* ── ATTENDEES TAB ──────────────────────────────── */}
-                    {eventDetailTab === 'attendees' && (
-                      <RSVPPanel
-                        eventId={selectedEvent.id}
-                        // Real organizer check (#132): the manage UI (invite / remove)
-                        // is gated to the event owner. A local event the user created
-                        // has no external organizer; a synced event carries the
-                        // organizer's email, so only a match grants organizer rights.
-                        // (RLS independently enforces this server-side.)
-                        isOrganizer={
-                          !selectedEvent.organizer?.email ||
-                          (!!currentUserEmail &&
-                            selectedEvent.organizer.email.toLowerCase() === currentUserEmail.toLowerCase())
-                        }
-                      />
-                    )}
-
-                    {/* ── COMMENTS TAB ───────────────────────────────── */}
-                    {eventDetailTab === 'comments' && (
-                      <div className="min-h-[280px]">
-                        <EventCommentThread
-                          eventId={selectedEvent.id}
-                          currentUserId={currentUserId}
-                        />
-                      </div>
-                    )}
-
-                    {/* Action Buttons */}
-                    <div className="pt-4 border-t border-zinc-100 dark:border-zinc-800 flex gap-2">
-                      <button
-                        onClick={() => {
-                          setEditingEvent(selectedEvent);
-                          setNewEventTitle(selectedEvent.title);
-                          setNewEventDate(selectedEvent.start.toISOString().split('T')[0]);
-                          setNewEventTime(selectedEvent.start.toTimeString().slice(0, 5));
-                          setNewEventDesc(selectedEvent.description || '');
-                          setNewEventColor(selectedEvent.color);
-                          setNewEventType(selectedEvent.type);
-                          setShowEventDetail(false);
-                          setShowEventModal(true);
-                        }}
-                        className="flex-1 px-4 py-2 bg-zinc-100 dark:bg-zinc-800 rounded-lg text-sm font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition flex items-center justify-center gap-2"
-                      >
-                        <Pen className="text-xs" /> Edit
-                      </button>
-                      <button
-                        onClick={() => {
-                          // Route through softDeleteEvent so all three deletion
-                          // paths (keyboard, context menu, modal) share the
-                          // same 6s deferred-undo window and remote-sync
-                          // semantics.
-                          softDeleteEvent(selectedEvent);
-                          setSelectedEvent(null);
-                          setShowEventDetail(false);
-                        }}
-                        className="px-4 py-2 bg-red-50 dark:bg-red-900/20 rounded-lg text-sm font-medium text-red-600 hover:bg-red-100 dark:hover:bg-red-900/40 transition flex items-center justify-center gap-2"
-                      >
-                        <Trash2 className="text-xs" /> Delete
-                      </button>
-                    </div>
-                  </div>
+                  {renderEventDetail()}
               </div>
           </div>
       )}
@@ -2930,7 +2955,12 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
           </div>
           {/* New Event — primary CTA, the only solid coral at rest */}
             <button
-              onClick={() => setShowEventModal(true)}
+              onClick={() => {
+                // Day view's own "New event" button is hidden (Cockpit PR 2), so
+                // keep its behaviour: start the new event on the focused day.
+                if (viewMode === 'today') setNewEventDate(toLocalDateParam(currentDate));
+                setShowEventModal(true);
+              }}
               className="cal-masthead-new"
             >
               <Plus className="w-3 h-3" />
@@ -3169,6 +3199,13 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
                />
              )}
          </div>
+
+         {/* Event detail rail (Cockpit PR 2) */}
+         {showEventDetail && selectedEvent && showEventRail && (
+           <aside className="cal-event-rail" aria-label="Event details">
+             {renderEventDetail()}
+           </aside>
+         )}
 
          {/* Tasks Panel */}
          {showTaskPanel && (

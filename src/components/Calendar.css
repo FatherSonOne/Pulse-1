@@ -2106,3 +2106,92 @@
   .cal-masthead-new, .cal-masthead-cmd, .cal-scale-btn { transition: none; }
   .cal-masthead-new:hover { transform: none; }
 }
+
+/* ============================================
+   PULSE COCKPIT — event detail header + rail (PR 2)
+   ============================================ */
+.cal-event-rail {
+  width: 340px;
+  flex-shrink: 0;
+  border-left: 1px solid var(--pulse-border);
+  background: var(--pulse-surface);
+  overflow-y: auto;
+  animation: cal-rail-in 300ms var(--pulse-ease);
+}
+@keyframes cal-rail-in { from { opacity: 0; transform: translateX(12px); } }
+.cal-detail-head { padding: 16px 20px 4px; }
+.cal-detail-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.cal-detail-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 4px;
+  border: 1px solid var(--pulse-border-strong);
+  font-family: var(--pulse-font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--pulse-ink-2);
+  white-space: nowrap;
+}
+.cal-detail-pill-icon { color: var(--cal-ev-hex, currentColor); font-size: 9px; }
+.cal-detail-pill-warn {
+  color: var(--pulse-tone-warning);
+  background: var(--pulse-tone-warning-soft);
+  border-color: color-mix(in srgb, var(--pulse-tone-warning) 20%, transparent);
+}
+.cal-detail-close {
+  margin-left: auto;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  color: var(--pulse-ink-3);
+  transition: background 150ms var(--pulse-ease), color 150ms var(--pulse-ease);
+}
+.cal-detail-close:hover { background: var(--pulse-surface-raised); color: var(--pulse-ink); }
+.cal-detail-close:focus-visible { outline: 2px solid var(--pulse-rose); outline-offset: 1px; }
+.cal-detail-title {
+  margin-top: 10px;
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  color: var(--pulse-ink);
+  overflow-wrap: anywhere;
+}
+.cal-detail-when {
+  margin-top: 4px;
+  font-family: var(--pulse-font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--pulse-ink-2);
+  font-variant-numeric: var(--pulse-mono-numeric);
+}
+.cal-detail-tabs {
+  display: flex;
+  gap: 16px;
+  padding: 0 20px;
+  margin-top: 10px;
+  border-bottom: 1px solid var(--pulse-border);
+}
+.cal-detail-tab {
+  height: 34px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--pulse-ink-3);
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  transition: color 150ms var(--pulse-ease);
+}
+.cal-detail-tab:hover { color: var(--pulse-ink); }
+.cal-detail-tab.active { color: var(--pulse-ink); border-bottom-color: var(--pulse-ink); }
+.cal-detail-tab:focus-visible { outline: 2px solid var(--pulse-rose); outline-offset: 2px; }
+.cal-event-rail .p-6 { padding: 16px 20px 20px; }
+@media (prefers-reduced-motion: reduce) { .cal-event-rail { animation: none; } }

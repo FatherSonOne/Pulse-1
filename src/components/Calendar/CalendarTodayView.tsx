@@ -22,7 +22,7 @@ import { getTravelBuffersForEvents, type TravelBuffer } from '../../services/tra
 import type { ConflictResolution, FocusTimeBlock } from '../../services/calendarAIService';
 import {
   Calendar, MapPin, Users, Car, AlertTriangle, Sparkles,
-  Plus, Brain, ChevronRight, List, LayoutGrid, Columns,
+  Brain, ChevronRight, List, LayoutGrid, Columns,
 } from 'lucide-react';
 
 type SubView = 'agenda' | 'timeline' | 'split';
@@ -469,7 +469,7 @@ const AiRail: React.FC<{
           ))}
           {/* deepen / clean states */}
           {!aiReady && (
-            <button onClick={onOpenAIPanel} className="w-full mt-0.5 py-1.5 rounded-lg bg-(--pulse-rose) hover:bg-(--pulse-rose-deep) text-white text-[12px] font-medium transition">
+            <button onClick={onOpenAIPanel} className="w-full mt-0.5 py-1.5 rounded-lg border border-(--pulse-border-strong) bg-(--pulse-surface) hover:bg-(--pulse-surface-raised) text-(--pulse-ink) text-[12px] font-medium transition">
               {tightBuffers.length > 0 ? 'Scan for conflicts & focus' : 'Run analysis'}
             </button>
           )}
@@ -515,7 +515,7 @@ const PaneLabel: React.FC<{ icon: React.ReactNode; children: React.ReactNode }> 
 
 export const CalendarTodayView: React.FC<CalendarTodayViewProps> = ({
   currentDate, events, conflicts = [], focusBlocks = [], aiReady = false,
-  onEventClick, onDateClick, onFocusDateChange, onOpenAIPanel,
+  onEventClick, onDateClick: _onDateClick, onFocusDateChange, onOpenAIPanel,
 }) => {
   const [subView, setSubView] = useState<SubView>('split');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -582,10 +582,9 @@ export const CalendarTodayView: React.FC<CalendarTodayViewProps> = ({
             </button>
           ))}
         </div>
-        <button onClick={() => onDateClick(currentDate)}
-          className="ml-auto flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-(--pulse-rose) hover:bg-(--pulse-rose-deep) text-white text-[12px] font-medium transition">
-          <Plus className="w-3.5 h-3.5" />New event
-        </button>
+        {/* Cockpit PR 2: the Calendar masthead's "New event" now covers this
+            (it starts on the focused day in this view), so the duplicate is
+            hidden. The onDateClick prop is kept so callers don't change. */}
       </div>
 
       <WeekStrip focusDate={currentDate} events={events} onPick={onFocusDateChange} />
