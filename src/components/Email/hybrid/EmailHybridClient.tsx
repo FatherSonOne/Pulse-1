@@ -11,7 +11,8 @@
 //         InlineReader.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Send, MailCheck, AlertTriangle } from 'lucide-react';
+import { pulseToast } from '../../toast/pulseToast';
+import { Send } from 'lucide-react';
 import { emailSyncService } from '../../../services/emailSyncService';
 import { getGmailService, resetGmailService, type SendEmailParams } from '../../../services/gmailService';
 import { startGmailConnect } from '../../../services/google/gmailConnect';
@@ -357,32 +358,7 @@ export const EmailHybridClient: React.FC<EmailHybridClientProps> = ({ userEmail,
     try {
       const result = await emailSyncService.fullSync(100);
       if (result.synced > 0) {
-        toast.custom((t) => (
-          <div
-            className={`${t.visible ? 'animate-enter' : 'animate-leave'} max-w-md w-full pointer-events-auto flex shadow-lg ring-1`}
-            style={{
-              background: 'var(--pulse-surface)',
-              borderRadius: 8,
-              color: 'var(--pulse-ink)',
-            }}
-          >
-            <div className="flex-1 w-0 p-4">
-              <div className="flex items-start gap-3">
-                <MailCheck className="w-4 h-4 mt-0.5 shrink-0" style={{ color: '#10b981' }} />
-                <p className="text-sm font-medium">Synced {result.synced} new emails</p>
-              </div>
-            </div>
-            <div className="flex border-l pulse-border-color">
-              <button
-                onClick={() => toast.dismiss(t.id)}
-                className="px-4 text-sm font-medium pulse-ink-2-color hover:pulse-rose-color transition"
-                type="button"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        ), { duration: 4000 });
+        pulseToast({ kind: 'success', label: 'Synced', message: `${result.synced} new emails`, duration: 4000 });
       } else {
         toast.success(`Synced ${result.synced} emails`);
       }
@@ -404,38 +380,21 @@ export const EmailHybridClient: React.FC<EmailHybridClientProps> = ({ userEmail,
         setAuthError(true);
         resetGmailService();
       }
-      toast.custom((t) => (
-        <div
-          className={`${t.visible ? 'animate-enter' : 'animate-leave'} max-w-md w-full pointer-events-auto flex shadow-lg ring-1`}
-          style={{
-            background: 'var(--pulse-surface)',
-            borderRadius: 8,
-            color: 'var(--pulse-ink)',
-          }}
-        >
-          <div className="flex-1 w-0 p-4">
-            <div className="flex items-start gap-3">
-              <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 pulse-rose-color" />
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium">{requiresReauth ? 'Reconnect Google' : 'Sync failed'}</p>
-                <p className="text-xs pulse-ink-3-color mt-0.5 truncate">{msg}</p>
-              </div>
-            </div>
-          </div>
-          <div className="flex border-l pulse-border-color">
-            <button
-              onClick={() => {
-                toast.dismiss(t.id);
-                if (requiresReauth) { void handleReAuthenticate(); } else { void handleSync(); }
-              }}
-              className="px-4 text-sm font-medium pulse-rose-color hover:pulse-rose-bg-soft-color transition"
-              type="button"
-            >
-              {requiresReauth ? 'Reconnect' : 'Retry'}
-            </button>
-          </div>
-        </div>
-      ), { duration: 6000 });
+      pulseToast({
+        kind: requiresReauth ? 'warning' : 'error',
+        message: requiresReauth ? 'Reconnect Google' : 'Sync failed',
+        detail: msg,
+        duration: 6000,
+        actions: [
+          {
+            label: requiresReauth ? 'Reconnect' : 'Retry',
+            variant: requiresReauth ? 'primary' : 'secondary',
+            onClick: () => {
+              if (requiresReauth) { void handleReAuthenticate(); } else { void handleSync(); }
+            },
+          },
+        ],
+      });
     } finally {
       setSyncing(false);
     }

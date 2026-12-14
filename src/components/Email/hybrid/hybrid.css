@@ -683,10 +683,12 @@ html.dark .email-hybrid-shell .triage-stage {
   position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
   z-index: 30;
   display: inline-flex; align-items: center; gap: 10px;
-  padding: 6px 8px 6px 12px; border-radius: 999px;
-  background: var(--pulse-surface); border: 1px solid var(--pulse-border-strong);
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.18), 0 2px 6px rgba(0, 0, 0, 0.08);
-  font-size: 12px; color: var(--pulse-ink);
+  /* Signal Strip look (components/toast/pulse-toast.css), kept in-stage. */
+  min-height: 40px;
+  padding: 6px 6px 6px 10px; border-radius: 12px;
+  background: var(--pulse-surface-modal); border: 1px solid var(--pulse-border-strong);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.12), var(--pulse-shadow-sm);
+  font-size: 13px; color: var(--pulse-ink);
   animation: hybridToastIn 120ms ease-out;
 }
 @keyframes hybridToastOut { from { opacity: 1; } to { opacity: 0; } }
@@ -695,18 +697,19 @@ html.dark .email-hybrid-shell .triage-stage {
 }
 .email-hybrid-shell .action-toast .check {
   display: inline-flex; align-items: center; justify-content: center;
-  width: 18px; height: 18px; border-radius: 999px;
-  background: var(--pulse-rose); color: white;
+  width: 20px; height: 20px; border-radius: 6px;
+  background: color-mix(in oklab, var(--pulse-tone-positive) 12%, transparent);
+  color: color-mix(in oklab, var(--pulse-tone-positive) 72%, var(--pulse-ink));
 }
 .email-hybrid-shell .action-toast .undo-btn {
   display: inline-flex; align-items: center; gap: 5px;
-  padding: 4px 9px; border-radius: 999px;
-  background: var(--pulse-surface-raised); color: var(--pulse-ink-2);
-  font-family: var(--pulse-font-mono); font-size: 10px; font-weight: 600; letter-spacing: 0.08em;
+  height: 28px; padding: 0 8px; border-radius: 6px;
+  background: transparent; color: var(--pulse-ink);
+  font-family: var(--pulse-font-mono); font-size: 10.5px; font-weight: 500; letter-spacing: 0.1em;
   transition: background 160ms ease, color 160ms ease, transform 120ms ease-out;
 }
 .email-hybrid-shell .action-toast .undo-btn:hover {
-  background: var(--pulse-rose-soft); color: var(--pulse-coral-fg);
+  background: var(--pulse-surface-raised); color: var(--pulse-ink);
 }
 .email-hybrid-shell .action-toast .undo-btn:active { transform: scale(0.97); }
 

@@ -1,5 +1,6 @@
 // src/components/Email/Campaigns/EmailCampaignsDashboard.tsx
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import toast from 'react-hot-toast';
 import { ArrowRight, Loader2, MailOpen, Plus, Search } from 'lucide-react';
 import {
 
@@ -22,26 +23,16 @@ type StatusFilter = 'all' | 'draft' | 'scheduled' | 'sent';
 // Toast
 // ---------------------------------------------------------------------------
 
-interface Toast {
-  id: number;
-  type: 'success' | 'error';
-  message: string;
-}
-
-let toastCounter = 0;
+// Routed to the app-wide Pulse Signal Strip toasts (components/toast).
+type ToastType = 'success' | 'error';
 
 function useToasts() {
-  const [toasts, setToasts] = useState<Toast[]>([]);
-
-  const addToast = useCallback((type: Toast['type'], message: string) => {
-    const id = ++toastCounter;
-    setToasts((prev) => [...prev, { id, type, message }]);
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 4000);
+  const addToast = useCallback((type: ToastType, message: string) => {
+    if (type === 'success') toast.success(message);
+    else toast.error(message);
   }, []);
 
-  return { toasts, addToast };
+  return { addToast };
 }
 
 // ---------------------------------------------------------------------------
@@ -131,7 +122,7 @@ export const EmailCampaignsDashboard: React.FC<Props> = ({
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [mutatingIds, setMutatingIds] = useState<Set<string>>(new Set());
 
-  const { toasts, addToast } = useToasts();
+  const { addToast } = useToasts();
   const { confirmId, request: requestDelete, cancel: cancelDelete } = useDeleteConfirm();
 
   // -------------------------------------------------------------------------
@@ -326,7 +317,6 @@ export const EmailCampaignsDashboard: React.FC<Props> = ({
       {/* ------------------------------------------------------------------ */}
       {/* Toast stack                                                         */}
       {/* ------------------------------------------------------------------ */}
-      <ToastStack toasts={toasts} />
     </div>
   );
 };
@@ -522,34 +512,5 @@ const EmptyState: React.FC<{ onNewCampaign: () => void }> = ({ onNewCampaign }) 
     </button>
   </div>
 );
-
-// ---------------------------------------------------------------------------
-// ToastStack
-// ---------------------------------------------------------------------------
-
-const ToastStack: React.FC<{ toasts: Toast[] }> = ({ toasts }) => {
-  if (toasts.length === 0) return null;
-  return (
-    <div className="fixed bottom-[calc(1rem+var(--pulse-bottom-bar))] right-4 z-50 flex flex-col gap-2 pointer-events-none">
-      {toasts.map((t) => (
-        <div
-          key={t.id}
-          className={`flex items-center gap-2.5 px-4 py-2.5 rounded-lg shadow-lg text-sm font-medium pointer-events-auto animate-fade-in ${
-            t.type === 'success'
-              ? 'bg-green-600 text-white'
-              : 'bg-red-600 text-white'
-          }`}
-        >
-          <i
-            className={`fa-solid ${
-              t.type === 'success' ? 'fa-circle-check' : 'fa-circle-xmark'
-            } text-xs`}
-          />
-          {t.message}
-        </div>
-      ))}
-    </div>
-  );
-};
 
 export default EmailCampaignsDashboard;

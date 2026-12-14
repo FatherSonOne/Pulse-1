@@ -1,8 +1,11 @@
-// Achievement Toast Component - Rose Theme
-// Professional notifications for milestones
-import React, { useEffect, useState } from 'react';
-import { TrendingUp, X } from 'lucide-react';
+// Achievement Toast Component
+// Milestone notifications, shown as a Pulse Signal Strip through the app-wide
+// toast host (components/toast). Same props as before; renders nothing itself.
+import React, { useEffect, useRef } from 'react';
+import toast from 'react-hot-toast';
+import { TrendingUp } from 'lucide-react';
 import type { Achievement } from '../../types/messageEnhancements';
+import { pulseToast } from '../toast/pulseToast';
 
 interface AchievementToastProps {
   achievement: Achievement;
@@ -17,107 +20,30 @@ export const AchievementToast: React.FC<AchievementToastProps> = ({
   autoHide = true,
   duration = 5000
 }) => {
-  const [visible, setVisible] = useState(false);
+  // Parents pass a fresh arrow each render; keep the latest without re-opening.
+  const onDismissRef = useRef(onDismiss);
+  onDismissRef.current = onDismiss;
 
   useEffect(() => {
-    // Trigger animation
-    setTimeout(() => setVisible(true), 100);
+    const dismiss = () => onDismissRef.current();
+    const toastId = pulseToast({
+      id: `achievement-${achievement.id}`,
+      kind: 'info',
+      label: 'Milestone',
+      icon: <TrendingUp className="w-3 h-3" />,
+      message: achievement.title,
+      detail: achievement.description,
+      duration: autoHide ? duration : Infinity,
+      onDismiss: dismiss,
+    });
+    const timer = autoHide ? window.setTimeout(dismiss, duration) : undefined;
+    return () => {
+      if (timer !== undefined) window.clearTimeout(timer);
+      toast.dismiss(toastId);
+    };
+  }, [achievement.id, achievement.title, achievement.description, autoHide, duration]);
 
-    if (autoHide) {
-      const timer = setTimeout(() => {
-        setVisible(false);
-        setTimeout(onDismiss, 300);
-      }, duration);
-      return () => clearTimeout(timer);
-    }
-  }, [autoHide, duration, onDismiss]);
-
-  // Professional rose-based color scheme
-  const getCategoryColor = (category: Achievement['category']) => {
-    switch (category) {
-      case 'productivity':
-        return 'bg-rose-500';
-      case 'communication':
-        return 'bg-pink-500';
-      case 'collaboration':
-        return 'bg-rose-600';
-      case 'social':
-        return 'bg-pink-600';
-      default:
-        return 'bg-rose-500';
-    }
-  };
-
-  const getCategoryBg = (category: Achievement['category']) => {
-    switch (category) {
-      case 'productivity':
-        return 'bg-rose-50 dark:bg-rose-900/20';
-      case 'communication':
-        return 'bg-pink-50 dark:bg-pink-900/20';
-      case 'collaboration':
-        return 'bg-rose-50 dark:bg-rose-900/20';
-      case 'social':
-        return 'bg-pink-50 dark:bg-pink-900/20';
-      default:
-        return 'bg-rose-50 dark:bg-rose-900/20';
-    }
-  };
-
-  return (
-    <div
-      className={`fixed top-4 right-4 z-9999 transform transition-all duration-300 ${
-        visible ? 'translate-x-0 opacity-100' : 'translate-x-full opacity-0'
-      }`}
-    >
-      <div className="bg-white dark:bg-zinc-800 rounded-lg shadow-xl border border-zinc-200 dark:border-zinc-700 overflow-hidden w-80 sm:w-96">
-        {/* Solid Rose Header Bar */}
-        <div className={`h-1 ${getCategoryColor(achievement.category)}`} />
-
-        {/* Content */}
-        <div className="p-4">
-          <div className="flex items-start gap-3">
-            {/* Icon */}
-            <div className="relative">
-              <div className={`w-10 h-10 rounded-lg ${getCategoryBg(achievement.category)} flex items-center justify-center`}>
-                <TrendingUp className="w-5 h-5 text-rose-600 dark:text-rose-400" />
-              </div>
-            </div>
-
-            {/* Text */}
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2 mb-1">
-                <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">
-                  Milestone Reached
-                </span>
-              </div>
-              <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 mb-0.5">
-                {achievement.title}
-              </div>
-              <div className="text-xs text-zinc-600 dark:text-zinc-400">
-                {achievement.description}
-              </div>
-              <div className="mt-2">
-                <span className="text-xs px-2 py-0.5 rounded-full font-medium capitalize bg-rose-100 dark:bg-rose-900/30 text-rose-700 dark:text-rose-300">
-                  {achievement.category}
-                </span>
-              </div>
-            </div>
-
-            {/* Close Button */}
-            <button
-              onClick={() => {
-                setVisible(false);
-                setTimeout(onDismiss, 300);
-              }}
-              className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 transition-colors"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
+  return null;
 };
 
 // Achievement Progress Bar Component - Professional Style

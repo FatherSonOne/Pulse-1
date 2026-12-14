@@ -25,7 +25,7 @@
 // Returns `true` when the error was handled so callers can short-circuit
 // their generic error branch.
 //
-// Requires <Toaster /> from react-hot-toast mounted at app root (see App.tsx).
+// Requires the app-wide <PulseToaster /> (mounted in main.tsx).
 //
 // ── Hook contract ───────────────────────────────────────────────────────
 //   const handleAIError = useAIErrorHandler();
@@ -33,6 +33,7 @@
 
 import { useCallback } from 'react';
 import toast from 'react-hot-toast';
+import { pulseToast } from '../components/toast/pulseToast';
 import {
   AICapExceededError,
   AITrialExpiredError,
@@ -73,77 +74,14 @@ export function useAIErrorHandler(): AIErrorHandler {
     // AICapExceededError → sticky toast + Upgrade CTA
     if (err instanceof AICapExceededError) {
       const resetLabel = formatResetDate(err.resetAt);
-      toast.custom(
-        (t) => (
-          <div
-            role="alert"
-            className={`${t.visible ? 'animate-enter' : 'animate-leave'} ai-cap-toast`}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 12,
-              maxWidth: 420,
-              padding: '12px 14px',
-              borderRadius: 12,
-              background: 'linear-gradient(135deg, #1a0b1f, #2a0b2f)',
-              border: '1px solid rgba(217, 70, 239, 0.35)',
-              boxShadow: '0 12px 40px rgba(0,0,0,0.45)',
-              color: '#fff',
-              fontSize: 13,
-              lineHeight: 1.35,
-            }}
-          >
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 600, marginBottom: 2 }}>
-                AI limit reached
-              </div>
-              <div style={{ color: 'rgba(255,255,255,0.7)', fontSize: 12 }}>
-                {err.usage.toLocaleString()}/{err.limit.toLocaleString()} messages · resets {resetLabel}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                openBillingSettings();
-                toast.dismiss(t.id);
-              }}
-              style={{
-                flexShrink: 0,
-                padding: '6px 12px',
-                borderRadius: 8,
-                background: 'linear-gradient(135deg, #d946ef, #ec4899)',
-                color: '#fff',
-                fontWeight: 600,
-                fontSize: 12,
-                border: 'none',
-                cursor: 'pointer',
-              }}
-            >
-              Upgrade
-            </button>
-            <button
-              type="button"
-              aria-label="Dismiss"
-              onClick={() => toast.dismiss(t.id)}
-              style={{
-                flexShrink: 0,
-                width: 22,
-                height: 22,
-                borderRadius: 6,
-                background: 'transparent',
-                color: 'rgba(255,255,255,0.55)',
-                border: 'none',
-                cursor: 'pointer',
-                fontSize: 16,
-                lineHeight: 1,
-              }}
-            >
-              ×
-            </button>
-          </div>
-        ),
-        { id: CAP_TOAST_ID, duration: Infinity, position: 'top-center' },
-      );
+      pulseToast({
+        id: CAP_TOAST_ID,
+        kind: 'ai',
+        message: 'AI limit reached',
+        detail: `${err.usage.toLocaleString()}/${err.limit.toLocaleString()} messages · resets ${resetLabel}`,
+        duration: Infinity,
+        actions: [{ label: 'Upgrade', variant: 'primary', onClick: openBillingSettings }],
+      });
       return true;
     }
 

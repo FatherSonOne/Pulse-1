@@ -5,6 +5,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Activity, Download, Filter, Folder, FolderPlus, GripHorizontal, HardDrive, HelpCircle, Inbox, List, Loader2, Plus, Search, Tags, Trash2, Wand2 } from 'lucide-react';
 import { importAllSources, totalsOf } from '../../services/memoryIngestService';
 import toast from 'react-hot-toast';
+import { pulseToast } from '../toast/pulseToast';
 import type { ArchiveItem, ArchiveType } from '../../types';
 import { useArchiveStore } from '../../store/archiveStore';
 import { ArchiveListView } from './ArchiveListView';
@@ -101,28 +102,19 @@ export const ArchiveSidebar: React.FC<ArchiveSidebarProps> = ({ onOpenShortcuts 
       | undefined;
     if (!pending) return;
 
-    const toastId = toast.custom(
-      (t) => (
-        <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-zinc-900 dark:bg-zinc-800 text-white shadow-2xl border border-white/8 min-w-[280px]">
-          <Trash2 className="w-4 h-4 text-rose-400 shrink-0" />
-          <span className="text-sm flex-1">
-            Deleted <span className="font-mono tabular-nums">{pending.count}</span>{' '}
-            item{pending.count === 1 ? '' : 's'}
-          </span>
-          <button
-            onClick={() => {
-              if (pending.undo()) {
-                toast.success('Restored', { id: toastId });
-              }
-            }}
-            className="text-xs font-mono uppercase tracking-[0.12em] text-rose-400 hover:text-rose-300 transition-colors px-2 py-1 rounded-sm hover:bg-white/5"
-          >
-            Undo
-          </button>
-        </div>
-      ),
-      { duration: 5000 },
-    );
+    pulseToast({
+      kind: 'neutral',
+      label: 'Deleted',
+      icon: <Trash2 className="w-3 h-3" />,
+      message: `${pending.count} item${pending.count === 1 ? '' : 's'}`,
+      duration: 5000,
+      undo: {
+        onUndo: () => {
+          // Fresh toast (not the same id): the strip dismisses itself after Undo.
+          if (pending.undo()) toast.success('Restored');
+        },
+      },
+    });
 
     // Schedule the actual commit after 5 seconds
     setTimeout(async () => {

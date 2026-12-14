@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import toast from 'react-hot-toast';
+import { pulseToast } from './toast/pulseToast';
 import { Contact, CalendarEvent, Task } from '../types';
 import { fetchCalendarEvents, fetchTasks, reauthorizeGoogle } from '../services/authService';
 import { dataService } from '../services/dataService';
@@ -812,25 +813,12 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
     return () => window.clearTimeout(t);
   }, [todayArrivalTick]);
 
-  // Undo toast — coral-soft surface, mono label, single Undo affordance.
-  // Renders via the app-wide <Toaster /> mounted in App.tsx.
+  // Undo toast — Pulse Signal Strip with a single Undo affordance.
+  // Renders via the app-wide <PulseToaster /> mounted in main.tsx.
   // Returns the toast id so callers can dismiss it programmatically when a
   // newer op supersedes an older one (see pendingOpsRef).
   const showUndoToast = useCallback((label: string, onUndo: () => void): string => {
-    return toast.custom((t) => (
-      <div className={`cal-undo-toast${t.visible ? ' is-visible' : ''}`}>
-        <span className="cal-undo-toast-label">{label}</span>
-        <button
-          className="cal-undo-toast-btn"
-          onClick={() => {
-            onUndo();
-            toast.dismiss(t.id);
-          }}
-        >
-          Undo
-        </button>
-      </div>
-    ), { duration: 6000 });
+    return pulseToast({ kind: 'neutral', message: label, duration: 6000, undo: { onUndo } });
   }, []);
 
   // Pending-op tracker: keyed by event id. A new op for the same id supersedes

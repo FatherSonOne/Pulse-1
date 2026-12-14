@@ -12,9 +12,9 @@ import {
   Square,
   Clock,
   AlertCircle,
-  RotateCcw,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { pulseToast } from '../toast/pulseToast';
 import { VoxSelectionItem } from '../../hooks/useVoxSelection';
 import VoxDownloadModal from './VoxDownloadModal';
 import {
@@ -87,41 +87,24 @@ export const VoxSelectToolbar: React.FC<VoxSelectToolbarProps> = ({
         // Undo toast: 5s window to delete the archive row, equivalent to
         // pretending the archive call never happened. The original messages
         // were never modified by the archive flow, so this is fully reversible.
-        toast.custom(
-          (t) => (
-            <div
-              className={`${t.visible ? 'animate-enter' : 'animate-leave'} max-w-md w-full ${
-                isDarkMode ? 'bg-zinc-900 ring-zinc-800' : 'bg-white ring-zinc-200'
-              } shadow-lg rounded-xl pointer-events-auto flex ring-1`}
-            >
-              <div className="flex-1 w-0 p-4 flex items-center gap-3">
-                <Archive className="w-5 h-5 text-rose-500 shrink-0" />
-                <p className={`text-sm font-medium ${isDarkMode ? 'text-zinc-100' : 'text-zinc-900'}`}>
-                  Archived {messagePart} to Pulse Archives
-                </p>
-              </div>
-              <div className={`flex border-l ${isDarkMode ? 'border-zinc-800' : 'border-zinc-200'}`}>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    toast.dismiss(t.id);
-                    const ok = await unarchiveRelayConversation(archiveId);
-                    if (ok) {
-                      toast.success('Archive undone');
-                    } else {
-                      toast.error('Could not undo archive');
-                    }
-                  }}
-                  className="w-full rounded-none rounded-r-xl px-4 flex items-center gap-1.5 text-sm font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition focus:outline-hidden"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  Undo
-                </button>
-              </div>
-            </div>
-          ),
-          { duration: 5000 },
-        );
+        pulseToast({
+          kind: 'neutral',
+          label: 'Archived',
+          icon: <Archive className="w-3 h-3" />,
+          message: `${messagePart} to Pulse Archives`,
+          duration: 5000,
+          undo: {
+            onUndo: () => {
+              void unarchiveRelayConversation(archiveId).then((ok) => {
+                if (ok) {
+                  toast.success('Archive undone');
+                } else {
+                  toast.error('Could not undo archive');
+                }
+              });
+            },
+          },
+        });
       }
 
       onExitSelection();
@@ -138,63 +121,38 @@ export const VoxSelectToolbar: React.FC<VoxSelectToolbarProps> = ({
 
     // Inline confirm via react-hot-toast — same channel as our other
     // notifications, no native window.confirm blocking the main thread.
-    toast.custom(
-      (t) => (
-        <div
-          className={`${t.visible ? 'animate-enter' : 'animate-leave'} max-w-md w-full ${
-            isDarkMode ? 'bg-zinc-900 ring-zinc-800' : 'bg-white ring-zinc-200'
-          } shadow-lg rounded-xl pointer-events-auto flex flex-col ring-1 p-4 gap-3`}
-        >
-          <div className="flex items-start gap-3">
-            <Trash2 className="w-5 h-5 text-rose-500 shrink-0 mt-0.5" />
-            <div className="flex-1">
-              <p className={`text-sm font-medium ${isDarkMode ? 'text-zinc-100' : 'text-zinc-900'}`}>
-                Delete {selectionCount} {selectionCount === 1 ? 'message' : 'messages'}?
-              </p>
-              <p className={`mt-1 text-xs ${isDarkMode ? 'text-zinc-400' : 'text-zinc-500'}`}>
-                This cannot be undone.
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => toast.dismiss(t.id)}
-              className={`px-3 py-1.5 rounded-md text-sm font-medium transition ${
-                isDarkMode
-                  ? 'text-zinc-300 hover:bg-zinc-800'
-                  : 'text-zinc-600 hover:bg-zinc-100'
-              }`}
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={async () => {
-                toast.dismiss(t.id);
-                setIsDeleting(true);
-                try {
-                  await onDelete(selectedItems);
-                  toast.success(
-                    `Deleted ${selectionCount} ${selectionCount === 1 ? 'message' : 'messages'}`,
-                  );
-                  onExitSelection();
-                } catch (error) {
-                  console.error('Delete failed:', error);
-                  toast.error('Could not delete. Try again.');
-                } finally {
-                  setIsDeleting(false);
-                }
-              }}
-              className="px-3 py-1.5 rounded-md text-sm font-semibold bg-rose-500 hover:bg-rose-600 text-white transition"
-            >
-              Delete
-            </button>
-          </div>
-        </div>
-      ),
-      { duration: Infinity },
-    );
+    pulseToast({
+      kind: 'warning',
+      label: 'Delete',
+      icon: <Trash2 className="w-3 h-3" />,
+      message: `Delete ${selectionCount} ${selectionCount === 1 ? 'message' : 'messages'}?`,
+      detail: 'This cannot be undone.',
+      duration: Infinity,
+      actions: [
+        { label: 'Cancel', variant: 'ghost' },
+        {
+          label: 'Delete',
+          variant: 'primary',
+          onClick: () => {
+            void (async () => {
+              setIsDeleting(true);
+              try {
+                await onDelete(selectedItems);
+                toast.success(
+                  `Deleted ${selectionCount} ${selectionCount === 1 ? 'message' : 'messages'}`,
+                );
+                onExitSelection();
+              } catch (error) {
+                console.error('Delete failed:', error);
+                toast.error('Could not delete. Try again.');
+              } finally {
+                setIsDeleting(false);
+              }
+            })();
+          },
+        },
+      ],
+    });
   };
 
   const tc = {
