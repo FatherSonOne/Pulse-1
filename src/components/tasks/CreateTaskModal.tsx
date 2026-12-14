@@ -1,11 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Plus, Sparkles } from 'lucide-react';
-import { Task } from '../../services/taskService';
+import { Task, taskService } from '../../services/taskService';
 import { User } from '../../types';
 import { parseNaturalLanguageTaskWithFallback } from '../../services/geminiService';
 import { taskIntelligenceService } from '../../services/taskIntelligenceService';
-import { fetchTasks } from '../../services/authService';
 import './CreateTaskModal.css';
 
 interface CreateTaskModalProps {
@@ -184,9 +183,10 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
     setError(null);
 
     try {
-      // Fetch current workspace tasks
-      const currentTasks = await fetchTasks();
-      const workspaceTasks = currentTasks.filter(t => t.workspace_id === workspaceId);
+      // Fetch current workspace tasks. PR-009 Phase 3: read the canonical store
+      // directly. fetchTasks returned the legacy UI shape, which has no
+      // workspace_id, so this filter always produced an empty list.
+      const { tasks: workspaceTasks } = await taskService.getWorkspaceTasks(workspaceId, { limit: 200 });
 
       // Call AI to suggest deadline (router handles key server-side)
       const suggestion = await taskIntelligenceService.suggestOptimalDeadline(

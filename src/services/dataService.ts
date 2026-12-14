@@ -6,6 +6,8 @@
 import { supabase } from './supabase';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { onWorkspaceChanged, onWorkspaceCleared } from './workspaceEvents';
+import { getCurrentWorkspaceId } from './ai/getWorkspaceId';
+import { extractedToLegacyTask, legacyTaskPatch, type ExtractedTaskRow } from './legacyTaskView';
 // analyticsCollector is dynamically imported at call sites to avoid eagerly loading
 // the svc-crm-analytics chunk (which contains a circular dep that triggers a TDZ error
 // if loaded during app startup via the dataService → analyticsCollector static import).
@@ -757,23 +759,32 @@ class DataService {
 
   // ============= TASKS =============
 
+  // PR-009 Phase 3: reads the canonical store (extracted_tasks) for the active
+  // workspace and adapts rows to the legacy UI shape. The legacy `tasks` table
+  // holds only seed rows nobody can see (Phase 0, 2026-12-14), so the Calendar
+  // panel, the Dashboard task list and the daily briefing were always empty.
   async getTasks(listId?: string): Promise<Task[]> {
+    const workspaceId = getCurrentWorkspaceId();
+    if (!workspaceId) return [];
+
     let query = supabase
-      .from('tasks')
+      .from('extracted_tasks')
       .select('*')
-      .eq('user_id', this.getUserId());
+      .eq('workspace_id', workspaceId)
+      .is('archived_at', null)
+      .neq('status', 'cancelled');
 
     if (listId) {
-      query = query.eq('list_id', listId);
+      query = query.eq('metadata->>list_id', listId);
     }
 
-    const { data, error } = await query.order('created_at', { ascending: false });
+    const { data, error } = await query.order('extracted_at', { ascending: false });
 
     if (error) {
       console.error('Error fetching tasks:', error);
       return [];
     }
-    return (data || []).map(dbToTask);
+    return ((data || []) as ExtractedTaskRow[]).map(extractedToLegacyTask);
   }
 
   async createTask(task: Omit<Task, 'id'>): Promise<Task | null> {
@@ -790,10 +801,11 @@ class DataService {
     return dbToTask(data);
   }
 
+  // PR-009 Phase 3: writes the canonical store; `completed` becomes a status.
   async updateTask(id: string, updates: Partial<Task>): Promise<Task | null> {
     const { data, error } = await supabase
-      .from('tasks')
-      .update({ ...taskToDb(updates, this.getUserId()), updated_at: new Date().toISOString() })
+      .from('extracted_tasks')
+      .update({ ...legacyTaskPatch(updates), updated_at: new Date().toISOString() })
       .eq('id', id)
       .select()
       .single();
@@ -802,7 +814,7 @@ class DataService {
       console.error('Error updating task:', error);
       return null;
     }
-    return dbToTask(data);
+    return extractedToLegacyTask(data as ExtractedTaskRow);
   }
 
   async deleteTask(id: string): Promise<boolean> {
@@ -824,15 +836,16 @@ class DataService {
     return this.updateTask(id, { completed: !task.completed });
   }
 
+  // PR-009 Phase 3: canonical store, same as getTasks / updateTask.
   async getTask(id: string): Promise<Task | null> {
     const { data, error } = await supabase
-      .from('tasks')
+      .from('extracted_tasks')
       .select('*')
       .eq('id', id)
       .single();
 
     if (error) return null;
-    return dbToTask(data);
+    return extractedToLegacyTask(data as ExtractedTaskRow);
   }
 
   // ============= THREADS & MESSAGES =============

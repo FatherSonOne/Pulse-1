@@ -2,13 +2,12 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import toast from 'react-hot-toast';
 import { ChevronDown, Save, X } from 'lucide-react';
-import { Task } from '../../services/taskService';
+import { Task, taskService } from '../../services/taskService';
 import { User } from '../../types';
 import { useAuth } from '../../contexts/AuthContext';
 import { SubtaskList } from '../decisions/SubtaskList';
 import TaskActivityFeed from '../decisions/TaskActivityFeed';
 import { taskIntelligenceService } from '../../services/taskIntelligenceService';
-import { fetchTasks } from '../../services/authService';
 import PlacePicker from '../map/PlacePicker';
 import MapPreview from '../map/MapPreview';
 import { Place } from '../../types/placeTypes';
@@ -125,10 +124,10 @@ export const TaskEditModal: React.FC<TaskEditModalProps> = ({
     }
     setIsLoadingBlockers(true);
     try {
-      const allTasks = await fetchTasks();
-      const workspaceTasks = allTasks.filter(
-        t => t.workspace_id === task.workspace_id && t.id !== task.id,
-      );
+      // PR-009 Phase 3: canonical store. fetchTasks returned the legacy UI
+      // shape (no workspace_id), so this list was always empty.
+      const { tasks: allTasks } = await taskService.getWorkspaceTasks(task.workspace_id, { limit: 200 });
+      const workspaceTasks = allTasks.filter(t => t.id !== task.id);
       const result = await taskIntelligenceService.predictBlockers(
         '',
         task.title,
