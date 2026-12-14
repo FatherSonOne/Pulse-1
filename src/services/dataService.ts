@@ -8,6 +8,7 @@ import type { RealtimeChannel } from '@supabase/supabase-js';
 import { onWorkspaceChanged, onWorkspaceCleared } from './workspaceEvents';
 import { getCurrentWorkspaceId } from './ai/getWorkspaceId';
 import { extractedToLegacyTask, legacyTaskPatch, type ExtractedTaskRow } from './legacyTaskView';
+import { taskService } from './taskService';
 // analyticsCollector is dynamically imported at call sites to avoid eagerly loading
 // the svc-crm-analytics chunk (which contains a circular dep that triggers a TDZ error
 // if loaded during app startup via the dataService → analyticsCollector static import).
@@ -787,18 +788,29 @@ class DataService {
     return ((data || []) as ExtractedTaskRow[]).map(extractedToLegacyTask);
   }
 
+  /**
+   * @deprecated PR-009 Phase 4: the legacy `tasks` table is frozen. This now
+   * creates the task in extracted_tasks for the active workspace through
+   * taskService.createTask; new code should call taskService directly.
+   */
   async createTask(task: Omit<Task, 'id'>): Promise<Task | null> {
-    const { data, error } = await supabase
-      .from('tasks')
-      .insert([taskToDb(task, this.getUserId())])
-      .select()
-      .single();
-
-    if (error) {
-      console.error('Error creating task:', error);
+    const workspaceId = getCurrentWorkspaceId();
+    if (!workspaceId) {
+      console.error('Error creating task: no active workspace');
       return null;
     }
-    return dbToTask(data);
+    const created = await taskService.createTask({
+      workspace_id: workspaceId,
+      title: task.title,
+      status: task.completed ? 'done' : 'todo',
+      priority: task.priority,
+      deadline: task.dueDate ? task.dueDate.toISOString() : undefined,
+      assignee_id: task.assigneeId,
+      origin_message_id: task.originMessageId,
+      created_by: this.getUserId(),
+      metadata: { list_id: task.listId, source: 'dataService' },
+    });
+    return created ? extractedToLegacyTask(created as unknown as ExtractedTaskRow) : null;
   }
 
   // PR-009 Phase 3: writes the canonical store; `completed` becomes a status.
@@ -817,17 +829,13 @@ class DataService {
     return extractedToLegacyTask(data as ExtractedTaskRow);
   }
 
+  /**
+   * @deprecated PR-009 Phase 4: the legacy `tasks` table is frozen. This now
+   * deletes from extracted_tasks through taskService.deleteTask; new code
+   * should call taskService (or archiveTask) directly.
+   */
   async deleteTask(id: string): Promise<boolean> {
-    const { error } = await supabase
-      .from('tasks')
-      .delete()
-      .eq('id', id);
-
-    if (error) {
-      console.error('Error deleting task:', error);
-      return false;
-    }
-    return true;
+    return taskService.deleteTask(id);
   }
 
   async toggleTaskComplete(id: string): Promise<Task | null> {
@@ -1956,14 +1964,18 @@ class DataService {
     if (callbacks.onTaskUpdate) {
       const taskChannel = supabase
         .channel(`dashboard_tasks:${ns}`)
+        // PR-009 Phase 4: the Dashboard task list reads extracted_tasks
+        // (Phase 3a), so listen there for this workspace. Fires once
+        // extracted_tasks is in the supabase_realtime publication (PR-115).
         .on('postgres_changes', {
           event: '*',
           schema: 'public',
-          table: 'tasks',
-          filter: `user_id=eq.${userId}`,
+          table: 'extracted_tasks',
+          filter: `workspace_id=eq.${workspaceId}`,
         }, (payload) => {
-          if (payload.new) {
-            callbacks.onTaskUpdate!(dbToTask(payload.new as DBTask));
+          const row = payload.new as ExtractedTaskRow | undefined;
+          if (row?.id) {
+            callbacks.onTaskUpdate!(extractedToLegacyTask(row));
           }
         })
         .subscribe();
