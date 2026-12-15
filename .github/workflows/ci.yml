@@ -78,6 +78,11 @@ jobs:
         env:
           CI: true
           GENERATE_SOURCEMAP: false
+          # PR-146: vite.config.ts refuses a production build without these.
+          # CI only checks that the app compiles, so non-secret placeholders
+          # are enough; real values live in Vercel's environment.
+          VITE_SUPABASE_URL: https://ci-placeholder.supabase.co
+          VITE_SUPABASE_ANON_KEY: ci-placeholder-anon-key
 
       - name: Check build size
         run: |
