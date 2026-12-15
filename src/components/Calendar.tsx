@@ -29,6 +29,9 @@ import { useRegisterCommands, Command as PaletteCommand } from '../contexts/Comm
 import ShortcutsHelp from './ShortcutsHelp';
 import JumpToDate from './JumpToDate';
 import ConflictResolutionBanner, { EventConflict, detectConflicts } from './ConflictResolutionBanner';
+import CalendarNeedsYou from './Calendar/CalendarNeedsYou';
+import type { NeedsYouItem, ProposedMove } from './Calendar/needsYou';
+import { useCalendarNeedsYou } from '../hooks/useCalendarNeedsYou';
 import { isOverlayOpen } from '../lib/overlayStack';
 import './Calendar.css';
 import { AlignLeft, AlertTriangle, ArrowLeftRight, ArrowRight, Bell, Brain, Calendar as CalendarIcon, CalendarCheck, CalendarDays, CalendarPlus, Car, Check, CheckCircle, ChevronRight, ClipboardList, Clock, Copy, Ellipsis, ExternalLink, FileDown, Grid3X3, HelpCircle, Lightbulb, ListChecks, Loader2, MapPin, Maximize2, Pen, PieChart, Plus, RefreshCw, Repeat, Search, Send, Settings, Sliders, Star, Sun, Trash2, Unplug, UserCog, Users, Video, Wand2, X } from 'lucide-react';
@@ -110,7 +113,8 @@ const expandPersistedRecurring = (events: CalendarEvent[]): CalendarEvent[] => {
 const CAL_URL_VIEWS: readonly ViewMode[] = ['today', 'month', 'week', 'day', 'year', 'agenda', 'timeline'];
 const toLocalDateParam = (d: Date): string =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-function readCalendarUrlState(): { view?: ViewMode; date?: Date; eventId?: string } {
+type CalendarScene = 'schedule' | 'needs';
+function readCalendarUrlState(): { view?: ViewMode; date?: Date; eventId?: string; scene?: CalendarScene } {
   if (typeof window === 'undefined') return {};
   try {
     const params = new URLSearchParams(window.location.search);
@@ -123,12 +127,13 @@ function readCalendarUrlState(): { view?: ViewMode; date?: Date; eventId?: strin
       view: v && CAL_URL_VIEWS.includes(v) ? v : undefined,
       date: date && !Number.isNaN(date.getTime()) ? date : undefined,
       eventId: params.get('cal_event') || undefined,
+      scene: params.get('cal_scene') === 'needs' ? 'needs' : undefined,
     };
   } catch {
     return {};
   }
 }
-function writeCalendarUrlState(state: { view: ViewMode; date: Date; eventId?: string | null } | null): void {
+function writeCalendarUrlState(state: { view: ViewMode; date: Date; eventId?: string | null; scene?: CalendarScene } | null): void {
   try {
     const url = new URL(window.location.href);
     if (state) {
@@ -136,10 +141,13 @@ function writeCalendarUrlState(state: { view: ViewMode; date: Date; eventId?: st
       url.searchParams.set('cal_date', toLocalDateParam(state.date));
       if (state.eventId) url.searchParams.set('cal_event', state.eventId);
       else url.searchParams.delete('cal_event');
+      if (state.scene === 'needs') url.searchParams.set('cal_scene', 'needs');
+      else url.searchParams.delete('cal_scene');
     } else {
       url.searchParams.delete('cal_view');
       url.searchParams.delete('cal_date');
       url.searchParams.delete('cal_event');
+      url.searchParams.delete('cal_scene');
     }
     const next = url.pathname + url.search + url.hash;
     if (next !== window.location.pathname + window.location.search + window.location.hash) {
@@ -170,6 +178,12 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
   const [currentDate, setCurrentDate] = useState(() => initialUrlState.current.date ?? new Date());
   const [viewMode, setViewMode] = useState<ViewMode>(() => initialUrlState.current.view ?? (isMobile ? 'agenda' : 'today'));
   const viewModeRef = useRef(viewMode);
+  // Cockpit PR 3: scene tabs (Schedule | Needs you), kept in ?cal_scene.
+  const [scene, setScene] = useState<CalendarScene>(() => initialUrlState.current.scene ?? 'schedule');
+  const needsKeyRef = useRef<((key: string) => boolean) | null>(null);
+  const persistRescheduleRef = useRef<((event: CalendarEvent, start: Date, end: Date) => void) | null>(null);
+  const sceneRef = useRef(scene);
+  useEffect(() => { sceneRef.current = scene; }, [scene]);
   useEffect(() => {
     viewModeRef.current = viewMode;
   }, [viewMode]);
@@ -325,6 +339,9 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
     setNewEventAllDay,
     setNewEventAttendees,
     setShowEventModal,
+    // Cockpit PR 3: Smart Reschedule saves through handleEventReschedule
+    // (defined further down, so reached through a ref).
+    onPersistReschedule: (ev, start, end) => persistRescheduleRef.current?.(ev, start, end),
   });
 
   // (Drag-and-drop is owned by the view components — MonthView keeps its own
@@ -937,6 +954,14 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (isOverlayOpen()) return;
       if (showEventModal || showDayDetail) return;
+
+      // Cockpit PR 3: in Needs you, J/K/E/S/Enter belong to the queue, view
+      // keys go back to the schedule, and Delete never removes an event.
+      if (sceneRef.current === 'needs' && !meta) {
+        if (!showEventDetail && needsKeyRef.current?.(e.key)) { e.preventDefault(); return; }
+        if (e.key === 'Delete' || e.key === 'Backspace' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') return;
+        if ('hdwmyalHDWMYAL'.includes(e.key) && e.key.length === 1) setScene('schedule');
+      }
 
       switch (e.key) {
         // View switching
@@ -1830,8 +1855,8 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
   }, [events, eventsLoading, openEventDetail]);
   useEffect(() => {
     if (pendingUrlEventId.current) return; // don't drop the linked id before it opens
-    writeCalendarUrlState({ view: viewMode, date: currentDate, eventId: showEventDetail ? selectedEvent?.id : null });
-  }, [viewMode, currentDate, showEventDetail, selectedEvent]);
+    writeCalendarUrlState({ view: viewMode, date: currentDate, eventId: showEventDetail ? selectedEvent?.id : null, scene });
+  }, [viewMode, currentDate, showEventDetail, selectedEvent, scene]);
   useEffect(() => () => writeCalendarUrlState(null), []);
 
   // Cockpit PR 2: event detail renders in a right rail on wide desktop (not in
@@ -1846,7 +1871,7 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
     mq.addEventListener?.('change', onChange);
     return () => mq.removeEventListener?.('change', onChange);
   }, []);
-  const showEventRail = wideForRail && !isMobile && viewMode !== 'today';
+  const showEventRail = wideForRail && !isMobile && viewMode !== 'today' && scene === 'schedule';
 
   const renderEventDetail = () => {
     if (!selectedEvent) return null;
@@ -2352,6 +2377,30 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
     pendingOpsRef.current.set(event.id, { toastId, timer, commit, rollback });
   }, [showUndoToast, supersedePendingOp]);
 
+  persistRescheduleRef.current = handleEventReschedule;
+
+  // ─── Needs you scene (Cockpit PR 3) ──────────────────────────────────────
+  const needsYou = useCalendarNeedsYou(events, scene === 'needs', currentUserId);
+  const [needsSelectedKey, setNeedsSelectedKey] = useState<string | null>(null);
+  const selectNeedsItem = useCallback((item: NeedsYouItem) => {
+    setNeedsSelectedKey(item.key);
+    setSelectedEvent(item.event);
+    setEventDetailTab('details');
+  }, []);
+  const applyNeedsMove = useCallback((move: ProposedMove) => {
+    // Same path as a drag in the grid: undo toast, persistence, rollback.
+    const current = events.find(ev => ev.id === move.event.id) ?? move.event;
+    handleEventReschedule(current, move.start, move.end);
+  }, [events, handleEventReschedule]);
+  const openFromNeeds = useCallback((event: CalendarEvent) => {
+    if (!isMobile) {
+      setScene('schedule');
+      setCurrentDate(event.start);
+      if (viewModeRef.current === 'today' || viewModeRef.current === 'year') setViewMode('week');
+    }
+    openEventDetail(event);
+  }, [isMobile, openEventDetail]);
+
   // Add attendee
   const addAttendee = useCallback((contactId: string) => {
     if (!newEventAttendees.includes(contactId)) {
@@ -2749,8 +2798,14 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
           <div className="cal-masthead-titles">
             <h1 className="cal-masthead-title">Calendar</h1>
             <div className="cal-masthead-sub">
-              {formatCalendarRange(viewMode, currentDate)} · {eventsInViewCount} {eventsInViewCount === 1 ? 'event' : 'events'}
-              {conflicts.length > 0 && ` · ${conflicts.length} ${conflicts.length === 1 ? 'conflict' : 'conflicts'}`}
+              {scene === 'needs' ? (
+                <>{needsYou.items.length} {needsYou.items.length === 1 ? 'needs' : 'need'} you · next 14 days</>
+              ) : (
+                <>
+                  {formatCalendarRange(viewMode, currentDate)} · {eventsInViewCount} {eventsInViewCount === 1 ? 'event' : 'events'}
+                  {conflicts.length > 0 && ` · ${conflicts.length} ${conflicts.length === 1 ? 'conflict' : 'conflicts'}`}
+                </>
+              )}
             </div>
           </div>
           <div className="flex-1" />
@@ -2967,16 +3022,28 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
               <span className="hidden sm:inline">New event</span>
             </button>
         </div>
+        {/* Scene tabs (Cockpit PR 3). Bookings and Team arrive in PR 4 and 5. */}
+        <div className="cal-scene-tabs" role="tablist" aria-label="Calendar scenes">
+          <button type="button" role="tab" aria-selected={scene === 'schedule'}
+            className={`cal-scene-tab${scene === 'schedule' ? ' is-active' : ''}`}
+            onClick={() => setScene('schedule')}>Schedule</button>
+          <button type="button" role="tab" aria-selected={scene === 'needs'}
+            className={`cal-scene-tab${scene === 'needs' ? ' is-active' : ''}`}
+            onClick={() => { setShowEventDetail(false); setScene('needs'); }}>
+            Needs you
+            {needsYou.items.length > 0 && <span className="cal-scene-count">{needsYou.items.length}</span>}
+          </button>
+        </div>
       </div>
 
-      <CalendarDateBar
+      {scene === 'schedule' && <CalendarDateBar
         currentDate={currentDate}
         viewMode={viewMode}
         onPrev={handlePrev}
         onNext={handleNext}
         onToday={handleToday}
         onViewChange={(view) => setViewMode(view)}
-      />
+      />}
 
       {/* Google reconnect banner — shown when the stored grant is stale/scope-short
           and only a consent reconnect can restore Calendar access. */}
@@ -3012,7 +3079,27 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
         />
       )}
 
-      <div className="flex-1 min-h-0 flex overflow-hidden">
+      {scene === 'needs' && (
+        <div className="flex-1 min-h-0 flex overflow-hidden">
+          <CalendarNeedsYou
+            items={needsYou.items}
+            loading={needsYou.loading}
+            selectedKey={needsSelectedKey}
+            onSelect={selectNeedsItem}
+            onDone={needsYou.markDone}
+            onSnooze={needsYou.snooze}
+            onApplyMove={applyNeedsMove}
+            onOpenEvent={openFromNeeds}
+            renderFocal={renderEventDetail}
+            allEvents={events}
+            isMobile={isMobile}
+            keyHandlerRef={needsKeyRef}
+          />
+        </div>
+      )}
+
+      {/* Schedule scene stays mounted while Needs you is open (keeps grid state). */}
+      <div className={`flex-1 min-h-0 flex overflow-hidden${scene === 'needs' ? ' hidden' : ''}`}>
          <CalendarSidebar
            sidebarRef={sidebarRef}
            sidebarWidth={sidebarWidth}

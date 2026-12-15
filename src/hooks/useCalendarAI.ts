@@ -60,6 +60,12 @@ export interface UseCalendarAIArgs {
   setNewEventAllDay: (v: boolean) => void;
   setNewEventAttendees: (v: string[]) => void;
   setShowEventModal: (v: boolean) => void;
+  /**
+   * Cockpit PR 3: when given, Smart Reschedule "apply" goes through this
+   * (Calendar's handleEventReschedule: undo toast, save, rollback) instead of
+   * only changing local state, which was lost on reload.
+   */
+  onPersistReschedule?: (event: CalendarEvent, newStart: Date, newEnd: Date) => void;
 }
 
 const DEFAULT_GOALS: Goal[] = [
@@ -73,7 +79,7 @@ export function useCalendarAI(args: UseCalendarAIArgs) {
     events, contacts, tasks, setEvents,
     setNewEventTitle, setNewEventDate, setNewEventTime, setNewEventEndTime,
     setNewEventType, setNewEventLocation, setNewEventDesc, setNewEventAllDay,
-    setNewEventAttendees, setShowEventModal,
+    setNewEventAttendees, setShowEventModal, onPersistReschedule,
   } = args;
 
   // Canonical AI-router error UX (cap → upgrade toast, trial → paywall,
@@ -300,16 +306,22 @@ export function useCalendarAI(args: UseCalendarAIArgs) {
   }, [events]);
 
   const handleApplyReschedule = useCallback((option: RescheduleOption) => {
-    setRescheduleEvent(prev => {
-      if (!prev) return null;
-      setEvents(es => es.map(e =>
-        e.id === prev.id ? { ...e, start: option.newStart, end: option.newEnd } : e
-      ));
-      return null;
-    });
+    if (onPersistReschedule && rescheduleEvent) {
+      const target = events.find(e => e.id === rescheduleEvent.id) ?? rescheduleEvent;
+      onPersistReschedule(target, option.newStart, option.newEnd);
+      setRescheduleEvent(null);
+    } else {
+      setRescheduleEvent(prev => {
+        if (!prev) return null;
+        setEvents(es => es.map(e =>
+          e.id === prev.id ? { ...e, start: option.newStart, end: option.newEnd } : e
+        ));
+        return null;
+      });
+    }
     setShowRescheduleModal(false);
     setRescheduleOptions([]);
-  }, [setEvents]);
+  }, [setEvents, onPersistReschedule, rescheduleEvent, events]);
 
   // ─── Modal close helpers ─────────────────────────────────────────────
   const closeMeetingPrep = useCallback(() => {

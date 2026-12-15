@@ -258,3 +258,21 @@ export function subscribeToRSVP(
 
   return () => { void supabase.removeChannel(channel); };
 }
+
+/**
+ * Calendar Cockpit PR 3 (Needs you): invitees who have not answered, across
+ * several of the organiser's events at once. Organiser read is allowed by the
+ * event_rsvp policies; events the user does not own simply return no rows.
+ */
+export async function getPendingRSVPsForEvents(eventIds: string[]): Promise<RSVPRecord[]> {
+  if (eventIds.length === 0) return [];
+  const { data, error } = await supabase
+    .from('event_rsvp')
+    .select('*')
+    .in('event_id', eventIds)
+    .eq('status', 'pending')
+    .order('created_at', { ascending: true });
+
+  if (error) throw error;
+  return (data ?? []) as RSVPRecord[];
+}

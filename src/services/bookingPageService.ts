@@ -292,3 +292,33 @@ export async function getBookingRequests(pageId: string): Promise<BookingRequest
   if (error) throw error;
   return (data ?? []) as BookingRequest[];
 }
+
+/**
+ * Calendar Cockpit PR 3 (Needs you): confirmed bookings made on any of the
+ * signed-in owner's pages since `since`. Reads under the
+ * booking_requests_owner_read policy. Part of PR-031 (the owner had no
+ * notice or list of new bookings).
+ */
+export async function getRecentBookingsForOwner(
+  since: Date,
+): Promise<Array<BookingRequest & { page_title: string; page_slug: string }>> {
+  const pages = await getMyBookingPages();
+  if (pages.length === 0) return [];
+  const byId = new Map(pages.map(p => [p.id, p]));
+
+  const { data, error } = await supabase
+    .from('booking_requests')
+    .select('*')
+    .in('page_id', pages.map(p => p.id))
+    .eq('status', 'confirmed')
+    .gte('created_at', since.toISOString())
+    .order('created_at', { ascending: false })
+    .limit(50);
+
+  if (error) throw error;
+  return ((data ?? []) as BookingRequest[]).map(r => ({
+    ...r,
+    page_title: byId.get(r.page_id)?.title ?? 'Booking page',
+    page_slug: byId.get(r.page_id)?.slug ?? '',
+  }));
+}

@@ -2195,3 +2195,282 @@
 .cal-detail-tab:focus-visible { outline: 2px solid var(--pulse-rose); outline-offset: 2px; }
 .cal-event-rail .p-6 { padding: 16px 20px 20px; }
 @media (prefers-reduced-motion: reduce) { .cal-event-rail { animation: none; } }
+
+/* ============================================
+   PULSE COCKPIT — scene tabs + Needs you (PR 3)
+   ============================================ */
+.cal-scene-tabs {
+  display: flex;
+  gap: 20px;
+  padding: 0 20px;
+  margin-top: -4px;
+}
+.cal-scene-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--pulse-ink-3);
+  transition: color 150ms var(--pulse-ease);
+}
+.cal-scene-tab:hover { color: var(--pulse-ink); }
+.cal-scene-tab.is-active { color: var(--pulse-ink); }
+.cal-scene-tab.is-active::after {
+  content: '';
+  position: absolute;
+  left: 0; right: 0; bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--pulse-ink);
+}
+.cal-scene-tab:focus-visible { outline: 2px solid var(--pulse-rose); outline-offset: 2px; border-radius: 4px; }
+.cal-scene-count {
+  font-family: var(--pulse-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--pulse-rose-text);
+}
+
+.cal-ny {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 340px minmax(0, 1fr) 300px;
+  background: var(--pulse-surface);
+}
+.cal-ny-phone { display: block; overflow-y: auto; }
+.cal-ny-queue {
+  overflow-y: auto;
+  padding: 12px 12px 24px;
+  border-right: 1px solid var(--pulse-border);
+}
+.cal-ny-phone .cal-ny-queue { border-right: 0; }
+.cal-ny-group + .cal-ny-group { margin-top: 14px; }
+.cal-ny-group-head {
+  padding: 8px 8px 6px;
+  font-family: var(--pulse-font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--pulse-ink-3);
+}
+.cal-ny-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  text-align: left;
+  transition: background-color 150ms var(--pulse-ease), border-color 150ms var(--pulse-ease);
+}
+.cal-ny-row:hover { background: var(--pulse-surface-raised); }
+.cal-ny-row.is-selected { background: var(--pulse-surface-raised); border-color: var(--pulse-border-strong); }
+.cal-ny-row:focus-visible { outline: 2px solid var(--pulse-rose); outline-offset: 1px; }
+.cal-ny-row-icon { width: 15px; height: 15px; margin-top: 2px; flex-shrink: 0; }
+.cal-ny-tone-conflict { color: var(--pulse-tone-overdue); }
+.cal-ny-tone-travel { color: var(--pulse-tone-warning); }
+.cal-ny-tone-reply { color: var(--pulse-tone-info); }
+.cal-ny-tone-booking { color: var(--pulse-tone-positive); }
+.cal-ny-row-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cal-ny-row-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--pulse-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cal-ny-row-meta, .cal-ny-mono {
+  font-family: var(--pulse-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--pulse-ink-3);
+}
+.cal-ny-focal {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-right: 1px solid var(--pulse-border);
+}
+.cal-ny-focal-body { flex: 1; min-height: 0; overflow-y: auto; }
+.cal-ny-focal-pad { padding: 20px; }
+.cal-ny-focal-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 20px;
+  border-top: 1px solid var(--pulse-border);
+}
+.cal-ny-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--pulse-font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--pulse-ink-3);
+}
+.cal-ny-key:not(.cal-ny-key-static):hover { color: var(--pulse-ink); }
+.cal-ny-key kbd {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  background: var(--pulse-surface-raised);
+  box-shadow: inset 0 0 0 1px var(--pulse-border-strong);
+  color: var(--pulse-ink-2);
+  font-family: var(--pulse-font-mono);
+}
+.cal-ny-btn {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 6px;
+  border: 1px solid var(--pulse-border-strong);
+  background: var(--pulse-surface);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--pulse-ink);
+  white-space: nowrap;
+  transition: background-color 150ms var(--pulse-ease), transform 120ms var(--pulse-ease);
+}
+.cal-ny-btn:hover { background: var(--pulse-surface-raised); }
+.cal-ny-btn:active { transform: scale(0.97); }
+.cal-ny-btn-ghost {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--pulse-ink-3);
+}
+.cal-ny-btn-ghost:hover { color: var(--pulse-ink); background: var(--pulse-surface-raised); }
+.cal-ny-btn:focus-visible, .cal-ny-btn-ghost:focus-visible, .cal-ny-key:focus-visible {
+  outline: 2px solid var(--pulse-rose); outline-offset: 2px;
+}
+
+.cal-ny-side { overflow-y: auto; padding: 16px; }
+.cal-ny-ai {
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--pulse-rose-softer);
+  border: 1px solid var(--pulse-rose-soft);
+}
+.cal-ny-ai-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--pulse-font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--pulse-rose-text);
+}
+.cal-ny-ai-dot { width: 6px; height: 6px; border-radius: 999px; background: var(--pulse-rose); }
+.cal-ny-ai-summary { margin-top: 8px; font-size: 13px; line-height: 1.5; color: var(--pulse-ink); }
+.cal-ny-ai-note { margin-top: 10px; font-size: 12.5px; line-height: 1.5; color: var(--pulse-ink-3); }
+.cal-ny-option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 10px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--pulse-border);
+}
+.cal-ny-option .cal-ny-btn { grid-column: 2; justify-self: start; }
+.cal-ny-option-tag {
+  height: 20px;
+  padding: 0 6px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 4px;
+  border: 1px solid var(--pulse-border-strong);
+  font-family: var(--pulse-font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--pulse-ink-2);
+  white-space: nowrap;
+}
+.cal-ny-option-label { font-size: 13px; font-weight: 600; color: var(--pulse-ink); }
+.cal-ny-option-detail { margin-top: 2px; font-size: 12px; color: var(--pulse-ink-3); }
+.cal-ny-ai-actions { display: flex; gap: 6px; margin-top: 12px; }
+.cal-ny-people { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.cal-ny-people li { display: flex; flex-direction: column; gap: 1px; font-size: 13px; color: var(--pulse-ink); }
+.cal-ny-people-name { font-weight: 500; }
+.cal-ny-kv {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 6px 10px;
+  margin-top: 10px;
+  font-size: 12.5px;
+}
+.cal-ny-kv dt {
+  font-family: var(--pulse-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--pulse-ink-3);
+  padding-top: 2px;
+}
+.cal-ny-kv dd { color: var(--pulse-ink); overflow-wrap: anywhere; }
+.cal-ny-around { margin-top: 18px; }
+.cal-ny-around-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 8px;
+  border-radius: 8px;
+  text-align: left;
+}
+.cal-ny-around-row:hover { background: var(--pulse-surface-raised); }
+.cal-ny-around-dot {
+  width: 7px; height: 7px; margin-top: 6px;
+  border-radius: 999px;
+  background: var(--pulse-tone-neutral);
+  flex-shrink: 0;
+}
+.cal-ny-around-dot.is-focal { background: var(--pulse-ink); }
+.cal-ny-around-title { font-size: 13px; font-weight: 600; color: var(--pulse-ink); }
+.cal-ny-inline { padding: 4px 4px 12px 34px; }
+.cal-ny-inline-actions { display: flex; gap: 8px; margin-top: 10px; }
+.cal-ny-phone .cal-ny-row { min-height: 44px; }
+.cal-ny-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 48px 24px;
+  text-align: center;
+  color: var(--pulse-tone-positive);
+  background: var(--pulse-surface);
+}
+.cal-ny-empty-title { font-size: 15px; font-weight: 600; color: var(--pulse-ink); }
+@media (max-width: 1279px) {
+  .cal-ny { grid-template-columns: 300px minmax(0, 1fr) 280px; }
+}
+@media (max-width: 1023px) {
+  .cal-ny { grid-template-columns: 300px minmax(0, 1fr); }
+  .cal-ny-side { grid-column: 1 / -1; border-top: 1px solid var(--pulse-border); }
+}
+.cal-ny-ai-actions .cal-ny-btn-ghost { margin-left: -10px; }
+/* The focal pane is not a dismissable panel in Needs you. */
+.cal-ny-focal .cal-detail-close { display: none; }
