@@ -289,6 +289,8 @@ export default defineConfig(({ mode }) => {
                 // statically import dataService at runtime — would otherwise create
                 // svc-core -> svc-storage. (This was the cycle that caused the
                 // "Cannot access 'Ze' before initialization" deploy regression.)
+                // passkeyService joins them (PR-145): it statically imports authService
+                // (markPendingAuthMethod), so leaving it in svc-core recreated that edge.
                 if (id.includes('dataService') || id.includes('dbService') ||
                     id.includes('archiveService') || id.includes('dataExport') ||
                     id.includes('dataPrivacy') || id.includes('dataRetention') ||
@@ -298,7 +300,8 @@ export default defineConfig(({ mode }) => {
                     id.includes('encryption.ts') || id.includes('warRoom') ||
                     id.includes('brainstorm') || id.includes('contextBank') ||
                     id.includes('savedSearch') || id.includes('/documentProcessors/') ||
-                    id.includes('authService') || id.includes('meetingService')) {
+                    id.includes('authService') || id.includes('meetingService') ||
+                    id.includes('passkeyService')) {
                   return 'svc-storage';
                 }
 

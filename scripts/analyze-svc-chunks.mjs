@@ -55,7 +55,8 @@ function classify(id) {
       id.includes('fileSecurity') || id.includes('virusScan') || id.includes('encryptionService') ||
       id.includes('encryption.ts') || id.includes('warRoom') || id.includes('brainstorm') ||
       id.includes('contextBank') || id.includes('savedSearch') || id.includes('/documentProcessors/') ||
-      id.includes('authService') || id.includes('meetingService')) return 'svc-storage';
+      id.includes('authService') || id.includes('meetingService') ||
+      id.includes('passkeyService')) return 'svc-storage';
   return 'svc-core';
 }
 
