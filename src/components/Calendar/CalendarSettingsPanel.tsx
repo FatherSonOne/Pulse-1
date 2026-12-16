@@ -1,7 +1,6 @@
 import React from 'react';
 import { AlertTriangle, CheckCircle, Grid3X3, Settings, Unplug, X } from 'lucide-react';
 import { EVENT_COLORS, ViewMode, ReminderTime } from './calendarTypes';
-import { BookingPageManager } from './BookingPageManager';
 
 interface CalendarSettingsPanelProps {
   showCalendarSettings: boolean;
@@ -28,6 +27,8 @@ interface CalendarSettingsPanelProps {
   setAndPersistReminder: (v: ReminderTime) => void;
   newEventColor: string;
   setNewEventColor: (v: string) => void;
+  /** Cockpit PR 4: booking pages live in the Calendar's Bookings tab. */
+  onOpenBookings?: () => void;
 }
 
 export const CalendarSettingsPanel: React.FC<CalendarSettingsPanelProps> = ({
@@ -39,6 +40,7 @@ export const CalendarSettingsPanel: React.FC<CalendarSettingsPanelProps> = ({
   outlookConnected, outlookUserEmail, outlookError, syncOutlookCalendar, syncingOutlook, disconnectOutlook, connectOutlook,
   newEventReminder, setAndPersistReminder,
   newEventColor, setNewEventColor,
+  onOpenBookings,
 }) => {
   if (!showCalendarSettings) return null;
 
@@ -190,7 +192,19 @@ export const CalendarSettingsPanel: React.FC<CalendarSettingsPanelProps> = ({
         {/* Booking Pages */}
         <div>
           <h4 className="text-xs font-bold text-zinc-500 uppercase tracking-wider mb-4">Booking Pages</h4>
-          <BookingPageManager />
+          {/* Cockpit PR 4: managed in the Bookings tab (BookingPageManager is kept
+              in the repo and uses the same BookingPageForm). */}
+          <button
+            type="button"
+            onClick={onOpenBookings}
+            className="w-full flex items-center justify-between gap-3 rounded-xl border border-(--pulse-border) bg-(--pulse-surface) px-4 py-3 text-left hover:bg-(--pulse-surface-raised) transition"
+          >
+            <span>
+              <span className="block text-sm font-medium text-(--pulse-ink)">Manage booking pages</span>
+              <span className="block text-xs text-(--pulse-ink-3)">Pages, links and bookings are in the Bookings tab</span>
+            </span>
+            <span className="font-mono text-[10px] font-semibold uppercase tracking-widest text-(--pulse-ink-3)">Open</span>
+          </button>
         </div>
 
         {/* Event Defaults */}

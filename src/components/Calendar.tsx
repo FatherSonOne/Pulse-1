@@ -30,6 +30,7 @@ import ShortcutsHelp from './ShortcutsHelp';
 import JumpToDate from './JumpToDate';
 import ConflictResolutionBanner, { EventConflict, detectConflicts } from './ConflictResolutionBanner';
 import CalendarNeedsYou from './Calendar/CalendarNeedsYou';
+import CalendarBookings from './Calendar/CalendarBookings';
 import type { NeedsYouItem, ProposedMove } from './Calendar/needsYou';
 import { useCalendarNeedsYou } from '../hooks/useCalendarNeedsYou';
 import { isOverlayOpen } from '../lib/overlayStack';
@@ -113,7 +114,7 @@ const expandPersistedRecurring = (events: CalendarEvent[]): CalendarEvent[] => {
 const CAL_URL_VIEWS: readonly ViewMode[] = ['today', 'month', 'week', 'day', 'year', 'agenda', 'timeline'];
 const toLocalDateParam = (d: Date): string =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-type CalendarScene = 'schedule' | 'needs';
+type CalendarScene = 'schedule' | 'needs' | 'bookings';
 function readCalendarUrlState(): { view?: ViewMode; date?: Date; eventId?: string; scene?: CalendarScene } {
   if (typeof window === 'undefined') return {};
   try {
@@ -127,7 +128,7 @@ function readCalendarUrlState(): { view?: ViewMode; date?: Date; eventId?: strin
       view: v && CAL_URL_VIEWS.includes(v) ? v : undefined,
       date: date && !Number.isNaN(date.getTime()) ? date : undefined,
       eventId: params.get('cal_event') || undefined,
-      scene: params.get('cal_scene') === 'needs' ? 'needs' : undefined,
+      scene: params.get('cal_scene') === 'needs' ? 'needs' : params.get('cal_scene') === 'bookings' ? 'bookings' : undefined,
     };
   } catch {
     return {};
@@ -141,7 +142,7 @@ function writeCalendarUrlState(state: { view: ViewMode; date: Date; eventId?: st
       url.searchParams.set('cal_date', toLocalDateParam(state.date));
       if (state.eventId) url.searchParams.set('cal_event', state.eventId);
       else url.searchParams.delete('cal_event');
-      if (state.scene === 'needs') url.searchParams.set('cal_scene', 'needs');
+      if (state.scene && state.scene !== 'schedule') url.searchParams.set('cal_scene', state.scene);
       else url.searchParams.delete('cal_scene');
     } else {
       url.searchParams.delete('cal_view');
@@ -181,6 +182,7 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
   // Cockpit PR 3: scene tabs (Schedule | Needs you), kept in ?cal_scene.
   const [scene, setScene] = useState<CalendarScene>(() => initialUrlState.current.scene ?? 'schedule');
   const needsKeyRef = useRef<((key: string) => boolean) | null>(null);
+  const [bookingCounts, setBookingCounts] = useState({ pages: 0, newBookings: 0 });
   const persistRescheduleRef = useRef<((event: CalendarEvent, start: Date, end: Date) => void) | null>(null);
   const sceneRef = useRef(scene);
   useEffect(() => { sceneRef.current = scene; }, [scene]);
@@ -957,8 +959,8 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
 
       // Cockpit PR 3: in Needs you, J/K/E/S/Enter belong to the queue, view
       // keys go back to the schedule, and Delete never removes an event.
-      if (sceneRef.current === 'needs' && !meta) {
-        if (!showEventDetail && needsKeyRef.current?.(e.key)) { e.preventDefault(); return; }
+      if (sceneRef.current !== 'schedule' && !meta) {
+        if (sceneRef.current === 'needs' && !showEventDetail && needsKeyRef.current?.(e.key)) { e.preventDefault(); return; }
         if (e.key === 'Delete' || e.key === 'Backspace' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') return;
         if ('hdwmyalHDWMYAL'.includes(e.key) && e.key.length === 1) setScene('schedule');
       }
@@ -2800,6 +2802,8 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
             <div className="cal-masthead-sub">
               {scene === 'needs' ? (
                 <>{needsYou.items.length} {needsYou.items.length === 1 ? 'needs' : 'need'} you · next 14 days</>
+              ) : scene === 'bookings' ? (
+                <>{bookingCounts.pages} {bookingCounts.pages === 1 ? 'page' : 'pages'} · {bookingCounts.newBookings} new {bookingCounts.newBookings === 1 ? 'booking' : 'bookings'}</>
               ) : (
                 <>
                   {formatCalendarRange(viewMode, currentDate)} · {eventsInViewCount} {eventsInViewCount === 1 ? 'event' : 'events'}
@@ -3033,6 +3037,12 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
             Needs you
             {needsYou.items.length > 0 && <span className="cal-scene-count">{needsYou.items.length}</span>}
           </button>
+          <button type="button" role="tab" aria-selected={scene === 'bookings'}
+            className={`cal-scene-tab${scene === 'bookings' ? ' is-active' : ''}`}
+            onClick={() => { setShowEventDetail(false); setScene('bookings'); }}>
+            Bookings
+            {bookingCounts.newBookings > 0 && <span className="cal-scene-count">{bookingCounts.newBookings}</span>}
+          </button>
         </div>
       </div>
 
@@ -3098,8 +3108,19 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
         </div>
       )}
 
-      {/* Schedule scene stays mounted while Needs you is open (keeps grid state). */}
-      <div className={`flex-1 min-h-0 flex overflow-hidden${scene === 'needs' ? ' hidden' : ''}`}>
+      {scene === 'bookings' && (
+        <div className="flex-1 min-h-0 flex overflow-hidden">
+          <CalendarBookings
+            events={events}
+            onOpenEvent={openFromNeeds}
+            isMobile={isMobile}
+            onCounts={setBookingCounts}
+          />
+        </div>
+      )}
+
+      {/* Schedule scene stays mounted while another scene is open (keeps grid state). */}
+      <div className={`flex-1 min-h-0 flex overflow-hidden${scene !== 'schedule' ? ' hidden' : ''}`}>
          <CalendarSidebar
            sidebarRef={sidebarRef}
            sidebarWidth={sidebarWidth}
@@ -3400,6 +3421,7 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
         setAndPersistReminder={setAndPersistReminder}
         newEventColor={newEventColor}
         setNewEventColor={setNewEventColor}
+        onOpenBookings={() => { setShowCalendarSettings(false); setShowEventDetail(false); setScene('bookings'); }}
       />
 
       <CalendarAIPanel
