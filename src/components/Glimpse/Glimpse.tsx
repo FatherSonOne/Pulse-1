@@ -1434,10 +1434,9 @@ const Glimpse: React.FC<GlimpseProps> = ({
       return;
     }
 
-    if (!apiKey) {
-      toast.error('Gemini API key not configured');
-      return;
-    }
+    // PR-027: no client-side key check. relayAIService goes through the
+    // server-side AI router (apiKey is a deprecated, unused argument), and
+    // Glimpse is rendered without a key, so this guard always failed.
 
     setIsGeneratingAI(true);
     try {
@@ -1479,10 +1478,9 @@ const Glimpse: React.FC<GlimpseProps> = ({
       return;
     }
 
-    if (!apiKey) {
-      toast.error('Gemini API key not configured');
-      return;
-    }
+    // PR-027: no client-side key check. relayAIService goes through the
+    // server-side AI router (apiKey is a deprecated, unused argument), and
+    // Glimpse is rendered without a key, so this guard always failed.
 
     setIsGeneratingAI(true);
     try {
