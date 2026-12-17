@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { X, Copy, ExternalLink, ArrowRight, Mail, MessageSquare, Mic, StickyNote, CheckSquare, Calendar, Users, Phone, Folder, FileText } from 'lucide-react';
 import { SearchResult, SearchResultType } from '../services/unifiedSearchService';
-import { AppView } from '../types';
+import { searchSourceTarget } from './searchSourceTarget';
 
 interface SearchDetailPanelProps {
   result: SearchResult | null;
@@ -62,26 +62,23 @@ export const SearchDetailPanel: React.FC<SearchDetailPanelProps> = ({ result, on
     navigator.clipboard.writeText(result.content).catch(console.error);
   };
 
-  const TYPE_TO_VIEW: Partial<Record<SearchResultType, AppView>> = {
-    email: AppView.EMAIL,
-    message: AppView.MESSAGES,
-    unified_message: AppView.MESSAGES,
-    thread: AppView.MESSAGES,
-    vox: AppView.RELAY,
-    task: AppView.DECISIONS_TASKS,
-    event: AppView.CALENDAR,
-    contact: AppView.CONTACTS,
-    sms: AppView.SMS,
-    note: AppView.DASHBOARD,
-    archive: AppView.ARCHIVES,
-  };
-
+  // PR-022: open the record, not just its section. searchSourceTarget sets the
+  // focus hint each target surface reads (task, thread, contact, calendar event).
   const handleGoToSource = () => {
-    const targetView = TYPE_TO_VIEW[result.type];
-    if (targetView) {
-      window.dispatchEvent(new CustomEvent('pulse:navigate', { detail: { view: targetView } }));
-      onClose();
+    const target = searchSourceTarget(result);
+    if (!target) return;
+    try {
+      for (const [key, value] of Object.entries(target.focus)) sessionStorage.setItem(key, value);
+      if (Object.keys(target.urlParams).length > 0) {
+        const url = new URL(window.location.href);
+        for (const [key, value] of Object.entries(target.urlParams)) url.searchParams.set(key, value);
+        window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+      }
+    } catch {
+      // storage or history unavailable: fall back to section-level navigation
     }
+    window.dispatchEvent(new CustomEvent('pulse:navigate', { detail: { view: target.view } }));
+    onClose();
   };
 
   return (
