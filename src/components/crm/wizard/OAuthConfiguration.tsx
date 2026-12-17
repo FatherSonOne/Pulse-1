@@ -7,6 +7,13 @@ import { CRMPlatform, CRMIntegration } from '../../../types/crmTypes';
 import { ExternalLink, Key, AlertCircle, ArrowLeft } from 'lucide-react';
 import { BACKEND_URL } from '../../../config/backend';
 
+const CRM_CLIENT_IDS: Record<string, string | undefined> = {
+  hubspot: import.meta.env.VITE_HUBSPOT_CLIENT_ID,
+  salesforce: import.meta.env.VITE_SALESFORCE_CLIENT_ID,
+  pipedrive: import.meta.env.VITE_PIPEDRIVE_CLIENT_ID,
+  zoho: import.meta.env.VITE_ZOHO_CLIENT_ID,
+};
+
 interface OAuthConfigurationProps {
   platform: CRMPlatform;
   onComplete: (data: Partial<CRMIntegration>) => void;
@@ -88,7 +95,8 @@ export const OAuthConfiguration: React.FC<OAuthConfigurationProps> = ({
 
     // Build OAuth URL — Vite inlines client-side env via import.meta.env;
     // process.env is always undefined in the browser bundle.
-    const clientId = import.meta.env[`VITE_${platform.toUpperCase()}_CLIENT_ID`];
+    // PR-153: explicit names; a dynamic import.meta.env[...] read inlines every VITE_ variable.
+    const clientId = CRM_CLIENT_IDS[platform];
     if (!clientId) {
       alert(
         `${platform.toUpperCase()}_CLIENT_ID not configured. Add it to your .env file.`

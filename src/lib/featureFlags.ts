@@ -325,6 +325,33 @@ const userGroups: Record<string, string[]> = {
   'all': ['*']
 };
 
+// PR-153: explicit names only. A dynamic import.meta.env[key] read makes Vite
+// inline the whole env object, shipping every VITE_ variable (secrets included)
+// to the browser. Add a line here when a new flag needs an env override.
+const FEATURE_ENV: Record<string, string | boolean | undefined> = {
+  VITE_FEATURE_SPLITVIEWLAYOUT: import.meta.env.VITE_FEATURE_SPLITVIEWLAYOUT,
+  VITE_FEATURE_HOVERREACTIONS: import.meta.env.VITE_FEATURE_HOVERREACTIONS,
+  VITE_FEATURE_SIDEBARTABS: import.meta.env.VITE_FEATURE_SIDEBARTABS,
+  VITE_FEATURE_FOCUSMODE: import.meta.env.VITE_FEATURE_FOCUSMODE,
+  VITE_FEATURE_AISUMMARIZATION: import.meta.env.VITE_FEATURE_AISUMMARIZATION,
+  VITE_FEATURE_SMARTFOLDERS: import.meta.env.VITE_FEATURE_SMARTFOLDERS,
+  VITE_FEATURE_VOICEMESSAGES: import.meta.env.VITE_FEATURE_VOICEMESSAGES,
+  VITE_FEATURE_ADVANCEDANALYTICS: import.meta.env.VITE_FEATURE_ADVANCEDANALYTICS,
+  VITE_FEATURE_CRMINTEGRATION: import.meta.env.VITE_FEATURE_CRMINTEGRATION,
+  VITE_FEATURE_EMAILTEMPLATES: import.meta.env.VITE_FEATURE_EMAILTEMPLATES,
+  VITE_FEATURE_TOOLSPANEL: import.meta.env.VITE_FEATURE_TOOLSPANEL,
+  VITE_FEATURE_PROPOSALMODE: import.meta.env.VITE_FEATURE_PROPOSALMODE,
+  VITE_FEATURE_WORKSPACEGROUPS: import.meta.env.VITE_FEATURE_WORKSPACEGROUPS,
+  VITE_FEATURE_INAPPSMS: import.meta.env.VITE_FEATURE_INAPPSMS,
+  VITE_FEATURE_POSTMEETINGFOLLOWUPS: import.meta.env.VITE_FEATURE_POSTMEETINGFOLLOWUPS,
+  VITE_FEATURE_LOCATIONPRECISIONLEVELS: import.meta.env.VITE_FEATURE_LOCATIONPRECISIONLEVELS,
+  VITE_FEATURE_EMAILCAMPAIGNS: import.meta.env.VITE_FEATURE_EMAILCAMPAIGNS,
+  VITE_FEATURE_GLIMPSEINBOXDIGEST: import.meta.env.VITE_FEATURE_GLIMPSEINBOXDIGEST,
+  VITE_FEATURE_WARROOMNOTEBOOK: import.meta.env.VITE_FEATURE_WARROOMNOTEBOOK,
+  VITE_FEATURE_BREAKOUTROOMS: import.meta.env.VITE_FEATURE_BREAKOUTROOMS,
+  VITE_FEATURE_RELAYDURABLEOUTBOX: import.meta.env.VITE_FEATURE_RELAYDURABLEOUTBOX,
+};
+
 // Load feature flags from environment or remote config
 export function loadFeatureFlags(): FeatureFlagConfig {
   // Check for environment variable overrides
@@ -332,7 +359,7 @@ export function loadFeatureFlags(): FeatureFlagConfig {
 
   Object.keys(featureFlagsConfig).forEach(key => {
     const envKey = `VITE_FEATURE_${key.toUpperCase()}`;
-    const envValue = import.meta.env[envKey];
+    const envValue = FEATURE_ENV[envKey];
 
     if (envValue !== undefined) {
       envFlags[key] = {

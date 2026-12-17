@@ -4,6 +4,24 @@ import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
+// PR-153: jotai and zustand ship `import.meta.env ? import.meta.env.MODE : void 0`.
+// A bare `import.meta.env` makes Vite inline the WHOLE env object, so every
+// VITE_ variable set on the host (secrets included) ended up in vendor chunks.
+// Rewrite that guard to `import.meta.env.MODE`, which Vite replaces with a string.
+const BARE_ENV_MODE = /import\.meta\.env\s*\?\s*import\.meta\.env\.MODE\s*:\s*void 0/g;
+export function stripBareImportMetaEnv() {
+  return {
+    name: 'pulse-strip-bare-import-meta-env',
+    enforce: 'pre' as const,
+    transform(code: string, id: string) {
+      if (!id.includes('node_modules') || !code.includes('import.meta.env')) return null;
+      if (!BARE_ENV_MODE.test(code)) return null;
+      BARE_ENV_MODE.lastIndex = 0;
+      return { code: code.replace(BARE_ENV_MODE, 'import.meta.env.MODE'), map: null };
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
     const env = loadEnv(mode, '.', '');
     const isProduction = mode === 'production';
@@ -339,6 +357,7 @@ export default defineConfig(({ mode }) => {
         ]
       },
       plugins: [
+        stripBareImportMetaEnv(),
         react(),
         VitePWA({
           registerType: 'autoUpdate',

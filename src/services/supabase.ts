@@ -11,7 +11,8 @@ if (!supabaseUrl || !supabaseAnonKey) {
   console.error('VITE_SUPABASE_URL:', supabaseUrl);
   console.error('VITE_SUPABASE_ANON_KEY:', supabaseAnonKey ? '[SET]' : '[NOT SET]');
   console.error('Make sure .env.local exists and contains the required variables.');
-  console.error('Available env vars:', Object.keys(import.meta.env).filter(k => k.startsWith('VITE_')));
+  // PR-153: no Object.keys(import.meta.env) here; reading the whole object
+  // makes Vite inline every VITE_ variable (secrets included) into the bundle.
 }
 
 // Session storage key
@@ -144,7 +145,7 @@ ${isDev ? `
 `}
 
 Current mode: ${import.meta.env.MODE}
-Available VITE_ vars: ${Object.keys(import.meta.env).filter(k => k.startsWith('VITE_')).join(', ') || 'none'}
+VITE_SUPABASE_URL: ${supabaseUrl ? 'set' : 'NOT SET'}, VITE_SUPABASE_ANON_KEY: ${supabaseAnonKey ? 'set' : 'NOT SET'}
     `.trim();
 
     console.error(errorMessage);
