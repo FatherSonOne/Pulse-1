@@ -243,7 +243,7 @@ export const TrimWizard: React.FC<TrimWizardProps> = ({
       if (rejectedRows.length > 0) {
         const { error } = await supabase
           .from('rejected_import_labels')
-          .upsert(rejectedRows, { onConflict: 'user_id,workspace_id,source,label_id' });
+          .upsert(rejectedRows, { onConflict: 'user_id,workspace_id,source,label_id', ignoreDuplicates: true });
         if (error) throw error;
       }
 
