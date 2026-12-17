@@ -2,18 +2,17 @@ import React, { useEffect, useState } from 'react';
 import { workspaceService } from '../services/workspaceService';
 import { supabase } from '../services/supabase';
 import { CheckCircle2, LogIn, XCircle, Loader2 } from 'lucide-react';
+import { savePendingInvite } from '../lib/pendingInvite';
 
 /**
  * Standalone invite-acceptance page rendered at /invite?token=xxx.
  * Works for both authenticated and unauthenticated users:
  *   - Authenticated  → accept invite, switch workspace, redirect to app
- *   - Unauthenticated → save token to sessionStorage, redirect to login
+ *   - Unauthenticated → save token to localStorage (PR-051), redirect to login
  *
  * After a successful accept the target workspace_id is written to
  * localStorage so WorkspaceContext auto-selects it on next load.
  */
-
-const PENDING_INVITE_KEY = 'pulse_pending_invite_token';
 
 export const WorkspaceInviteAccept: React.FC = () => {
   const token = new URLSearchParams(window.location.search).get('token') ?? '';
@@ -34,7 +33,7 @@ export const WorkspaceInviteAccept: React.FC = () => {
 
     const { data: { session } } = await supabase.auth.getSession();
     if (!session) {
-      sessionStorage.setItem(PENDING_INVITE_KEY, token);
+      savePendingInvite(token, localStorage);
       setStatus('login');
       return;
     }

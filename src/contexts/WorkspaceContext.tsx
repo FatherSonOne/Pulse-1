@@ -13,13 +13,13 @@ import { workspaceService, Workspace, WorkspaceMember, WorkspacePlan, WorkspaceU
 import { supabase } from '../services/supabase';
 import { emitWorkspaceChanged, emitWorkspaceCleared } from '../services/workspaceEvents';
 import { usePermissionMatrix } from '../hooks/usePermissionMatrix';
+import { takePendingInvite } from '../lib/pendingInvite';
 
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
 
 const ACTIVE_WORKSPACE_KEY  = 'pulse_active_workspace';
-const PENDING_INVITE_KEY    = 'pulse_pending_invite_token';
 
 // ---------------------------------------------------------------------------
 // Sub-context types
@@ -184,9 +184,9 @@ export const WorkspaceProvider: React.FC<WorkspaceProviderProps> = ({ children }
     const init = async () => {
       setIsLoading(true);
       try {
-        const pendingToken = sessionStorage.getItem(PENDING_INVITE_KEY);
+        // PR-051: localStorage survives the email-confirmation tab.
+        const pendingToken = takePendingInvite(localStorage, sessionStorage);
         if (pendingToken) {
-          sessionStorage.removeItem(PENDING_INVITE_KEY);
           try {
             const wsId = await workspaceService.acceptInvite(pendingToken);
             localStorage.setItem(ACTIVE_WORKSPACE_KEY, wsId);
