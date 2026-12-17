@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Bell } from 'lucide-react';
 import { NotificationSettings } from '../NotificationSettings';
 import { settingsService } from '../../services/settingsService';
 import { ToggleItem } from './shared/ToggleItem';
@@ -33,16 +34,17 @@ export const NotificationsSettingsSection: React.FC = () => {
 
   return (
     <div className="space-y-4 animate-slide-up">
-      <SettingsCard padded={false} className="p-4 flex items-center justify-between">
-        <div>
-          <h4 className="text-sm font-bold dark:text-white text-zinc-900">
-            Enable All Notifications
-          </h4>
-          <p className="text-xs text-zinc-500">Master switch to pause all alerts</p>
-        </div>
+      <div className="section-header">
+        <h3>
+          <Bell /> Notifications
+        </h3>
+        <p>What reaches you, where, and when it stays quiet.</p>
+      </div>
+
+      <SettingsCard>
         <ToggleItem
-          label=""
-          desc=""
+          label="Enable All Notifications"
+          desc="Master switch to pause all alerts"
           active={enableAllNotifications}
           onToggle={() => {
             const v = !enableAllNotifications;

@@ -323,8 +323,9 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({ user, isDarkMo
             <div className="flex justify-end pt-2">
               <button
                 onClick={handleSaveProfile}
+                data-dirty={isDirty ? 'true' : 'false'}
                 disabled={isSavingProfile || (handle !== pulseProfile?.handle && !handleAvailable && handle !== '')}
-                className="px-6 py-2 bg-rose-500 hover:bg-rose-600 text-white font-semibold rounded-lg transition disabled:opacity-50 flex items-center gap-2"
+                className="set-save px-6 py-2 bg-rose-500 hover:bg-rose-600 text-white font-semibold rounded-lg transition disabled:opacity-50 flex items-center gap-2"
               >
                 {isSavingProfile ? <Loader2 className="animate-spin" /> : <Check />}
                 Save Changes

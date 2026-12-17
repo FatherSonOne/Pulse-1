@@ -1,4 +1,5 @@
 import React from 'react';
+import { useLedger } from './LedgerScope';
 
 interface ToggleItemProps {
   label: string;
@@ -8,6 +9,7 @@ interface ToggleItemProps {
 }
 
 export const ToggleItem: React.FC<ToggleItemProps> = ({ label, desc, active, onToggle }) => {
+  const ledger = useLedger();
   // The whole row is the switch: one tab stop, a >=48px touch/focus target, and
   // no fragile click-bubbling from an inner button. The pill is purely visual.
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -25,12 +27,17 @@ export const ToggleItem: React.FC<ToggleItemProps> = ({ label, desc, active, onT
       tabIndex={0}
       onClick={onToggle}
       onKeyDown={handleKeyDown}
-      className="flex justify-between items-center gap-4 group cursor-pointer min-h-[48px] rounded-lg"
+      className={ledger
+        ? 'set-row set-row-toggle'
+        : 'flex justify-between items-center gap-4 group cursor-pointer min-h-[48px] rounded-lg'}
     >
-      <div className="min-w-0">
-        <div className="dark:text-white text-zinc-900 font-medium text-sm">{label}</div>
-        {desc && <div className="text-zinc-500 text-xs">{desc}</div>}
+      <div className={ledger ? 'set-row-text' : 'min-w-0'}>
+        <div className={ledger ? 'set-row-label' : 'dark:text-white text-zinc-900 font-medium text-sm'}>{label}</div>
+        {desc && <div className={ledger ? 'set-row-desc' : 'text-zinc-500 text-xs'}>{desc}</div>}
       </div>
+      {ledger ? (
+        <span aria-hidden="true" className={`set-switch ${active ? 'is-on' : ''}`} />
+      ) : (
       <span
         aria-hidden="true"
         className={`shrink-0 block w-12 h-6 rounded-full p-1 transition-colors duration-300 ease-in-out ${
@@ -43,6 +50,7 @@ export const ToggleItem: React.FC<ToggleItemProps> = ({ label, desc, active, onT
           }`}
         />
       </span>
+      )}
     </div>
   );
 };

@@ -24,7 +24,7 @@ export const MonoLabel: React.FC<MonoLabelProps> = ({
   return (
     <Tag
       htmlFor={htmlFor}
-      className={`text-[11px] font-medium uppercase text-zinc-500 dark:text-zinc-400 ${className}`}
+      className={`set-monolabel text-[11px] font-medium uppercase text-zinc-500 dark:text-zinc-400 ${className}`}
       style={{
         fontFamily:
           'var(--pulse-font-mono, "JetBrains Mono", "SF Mono", Consolas, monospace)',
