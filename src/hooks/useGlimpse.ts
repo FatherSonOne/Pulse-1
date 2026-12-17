@@ -11,6 +11,7 @@ import type {
   GlimpseSearchResult,
 } from '../services/glimpse/glimpseTypes';
 import { RealtimeChannel } from '@supabase/supabase-js';
+import { appendIfNew, prependIfNew } from './glimpseListMerge';
 
 // ============================================
 // CONVERSATIONS HOOK
@@ -82,7 +83,7 @@ export function useGlimpseConversations(): UseGlimpseConversationsReturn {
 
     // Subscribe to new conversations
     glimpseService.subscribeToNewConversations((conversation) => {
-      setConversations(prev => [conversation, ...prev]);
+      setConversations(prev => prependIfNew(prev, conversation));
     }).then(channel => {
       subscriptionRef.current = channel;
     });
@@ -354,7 +355,7 @@ export function useGlimpseMessages(options: UseGlimpseMessagesOptions): UseGlimp
     let cancelled = false;
     glimpseService
       .subscribeToConversation(conversationId, (message) => {
-        setMessages((prev) => [...prev, message]);
+        setMessages((prev) => appendIfNew(prev, message));
       })
       .then((channel) => {
         if (cancelled) {
