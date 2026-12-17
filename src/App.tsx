@@ -1,6 +1,7 @@
 
 import { Capacitor } from '@capacitor/core';
 import React, { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from 'react';
+import toast from 'react-hot-toast';
 import LiveSession from './components/LiveSession';
 import { Summit } from './components/Summit';
 import MessageContainer from './components/MessageContainer';
@@ -1449,7 +1450,15 @@ const App: React.FC = () => {
   // duplicates piling up. Also re-pin selectedContactId if the user had the
   // promoted contact open in another section.
   const handleUpdateContact = useCallback(async (updatedContact: Contact, previousId?: string) => {
-    await dataService.updateContact(updatedContact.id, updatedContact);
+    const saved = await dataService.updateContact(updatedContact.id, updatedContact);
+    // PR-100: updateContact resolves null on error; the edit used to land in
+    // local state anyway and look saved. Keep the last saved copy instead.
+    // A promoted contact (previousId) was already written by its caller, so
+    // its local swap still happens.
+    if (!saved && !(previousId && previousId !== updatedContact.id)) {
+      toast.error('Could not save contact changes');
+      return;
+    }
     const matchId = previousId ?? updatedContact.id;
     setContacts(prev => prev.map(c => c.id === matchId ? updatedContact : c));
     if (previousId && previousId !== updatedContact.id) {
