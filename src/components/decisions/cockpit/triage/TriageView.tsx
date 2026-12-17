@@ -8,7 +8,7 @@
  * lifted only if a later phase (⌘K jump-to-item, Phase 7) needs cross-component
  * access.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Task } from '../../../../services/taskService';
 import type { DecisionWithVotes } from '../../../../services/decisionService';
 import { RealTimeIndicator, type ConnectionStatus } from '../../RealTimeIndicator';
@@ -18,6 +18,7 @@ import type { TaskActions } from '../focal/TaskDetail';
 import type { DecisionActions } from '../focal/DecisionDetail';
 import type { RetroActions } from '../focal/RetrospectivePane';
 import { CaughtUp } from './CaughtUp';
+import { takeCockpitFocus } from './cockpitFocus';
 import { buildQueue, type QueueEntry, type QueueGroupModel, type QueueRetroItem } from './queueModel';
 
 interface TriageViewProps {
@@ -87,8 +88,25 @@ export function TriageView({
     [groups, collapsed]
   );
 
+  // PR-020: a Dashboard row's record id (pulse_focus_decision / _task), drained
+  // once on mount and selected as soon as that entry is in the queue. Dropped
+  // once loading finishes without it (filtered out or no longer open).
+  const pendingFocusRef = useRef<string | null | undefined>(undefined);
+  if (pendingFocusRef.current === undefined) {
+    pendingFocusRef.current = typeof window === 'undefined' ? null : takeCockpitFocus(window.sessionStorage);
+  }
+
   // Keep selection valid as the queue changes (realtime, filters, collapse).
   useEffect(() => {
+    const pendingFocus = pendingFocusRef.current;
+    if (pendingFocus) {
+      if (visibleFlat.some((i) => i.id === pendingFocus)) {
+        pendingFocusRef.current = null;
+        if (selectedId !== pendingFocus) setSelectedId(pendingFocus);
+        return;
+      }
+      if (!loading) pendingFocusRef.current = null;
+    }
     if (visibleFlat.length === 0) {
       if (selectedId !== undefined) setSelectedId(undefined);
       return;
@@ -96,7 +114,7 @@ export function TriageView({
     if (!visibleFlat.some((i) => i.id === selectedId)) {
       setSelectedId(visibleFlat[0].id);
     }
-  }, [visibleFlat, selectedId]);
+  }, [visibleFlat, selectedId, loading]);
 
   const selected = visibleFlat.find((i) => i.id === selectedId);
   const total = visibleFlat.length;

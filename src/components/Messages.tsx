@@ -183,6 +183,7 @@ import { SpineNode } from './Messages/ConversationSpine';
 import { useConversationMoments } from './Messages/useConversationMoments';
 import { MessageInputSection } from './Messages/MessageInputSection';
 import { contactThreadMode, canSendInLegacyThread } from './Messages/contactThreadMode';
+import { takeFocusThread } from './Messages/focusThread';
 import { MESSAGE_TEMPLATES as MSG_TEMPLATES_CONST, REACTION_CATEGORIES as REACTION_CATS_CONST, generateSmartTemplateText as genSmartTemplate } from './Messages/messageConstants';
 import { usePulseMessagesStore } from '../store/pulseMessagesStore';
 
@@ -1409,6 +1410,17 @@ const Messages: React.FC<MessagesProps> = ({ apiKey, contacts, initialContactId,
       }, 450);
     })();
   }, [selectPulseConversation]);
+
+  // PR-020: the Dashboard's "Awaiting your reply" rows set pulse_focus_thread to
+  // a threads.id. Once the thread list has loaded, open it; selecting a contact
+  // thread also runs the PR-108 routing (Pulse users land in the real conversation).
+  useEffect(() => {
+    const threadId = takeFocusThread(sessionStorage, threads, isLoading);
+    if (!threadId) return;
+    setActiveThreadId(threadId);
+    setActivePulseConversation(null);
+    setMobileView('chat');
+  }, [threads, isLoading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Load more (older) messages for pagination
   const loadMorePulseMessages = useCallback(async () => {
