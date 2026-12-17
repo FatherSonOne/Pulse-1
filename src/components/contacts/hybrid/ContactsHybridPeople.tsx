@@ -31,7 +31,7 @@
 // See docs/CONTACTS_REDESIGN_HANDOFF_2026-06-05.md.
 // ============================================
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
 import { ArrowLeft, Sparkles, UserSearch, Users, UserPlus, X } from 'lucide-react';
@@ -59,6 +59,7 @@ import { NamePromptModal } from '../NamePromptModal';
 import { AddContactModal } from '../AddContactModal';
 import { EditContactModal } from '../EditContactModal';
 import { BulkActionToolbar } from '../BulkActionToolbar';
+import { pulseToast } from '../../toast';
 import { WorkspaceShareModal } from '../WorkspaceShareModal';
 import { FindTeammatesSheet } from '../FindTeammatesSheet';
 import type { DiscoveredPulseUser } from '../../../services/pulseUserDiscoveryService';
@@ -72,6 +73,9 @@ import {
   countBrowseContacts,
   type FilterStatus,
 } from './list/browseFilter';
+
+/** PR-050: Undo window for bulk contact delete (same as Calendar and Tasks). */
+const BULK_DELETE_UNDO_MS = 6000;
 
 interface ContactsHybridPeopleProps {
   contacts: Contact[];
@@ -232,7 +236,12 @@ export const ContactsHybridPeople: React.FC<ContactsHybridPeopleProps> = ({
   }, [contacts]);
 
   // ── Derived: base set, counts, filtered list ──────────────────────────────
-  const baseContacts = showArchived ? archivedContacts : contacts;
+  // PR-050: contacts in a pending bulk delete stay hidden during the Undo window.
+  const [pendingDeleteIds, setPendingDeleteIds] = useState<ReadonlySet<string>>(() => new Set());
+  const baseContacts = useMemo(() => {
+    const base = showArchived ? archivedContacts : contacts;
+    return pendingDeleteIds.size === 0 ? base : base.filter((c) => !pendingDeleteIds.has(c.id));
+  }, [showArchived, archivedContacts, contacts, pendingDeleteIds]);
 
   const counts = useMemo(() => countBrowseContacts(baseContacts), [baseContacts]);
 
@@ -426,19 +435,73 @@ export const ContactsHybridPeople: React.FC<ContactsHybridPeopleProps> = ({
     }
   };
 
+  // PR-050: bulk delete is a hard delete (Archive beside it is soft), and it
+  // ran with no undo and no success message. It is now deferred behind a 6s
+  // Undo toast; a newer bulk delete or leaving Contacts commits the pending one.
+  const pendingBulkDeleteRef = useRef<{ timer: number; toastId: string; commit: () => void } | null>(null);
+
+  const flushPendingBulkDelete = useCallback(() => {
+    const pending = pendingBulkDeleteRef.current;
+    if (!pending) return;
+    pendingBulkDeleteRef.current = null;
+    window.clearTimeout(pending.timer);
+    toast.dismiss(pending.toastId);
+    pending.commit();
+  }, []);
+
+  useEffect(() => () => flushPendingBulkDelete(), [flushPendingBulkDelete]);
+
   const handleBulkDelete = async () => {
     if (bulkInFlight || selectedIdList.length === 0) return;
-    setBulkInFlight(true);
-    try {
-      const result = await dataService.bulkDeleteContacts(selectedIdList);
-      if (result.failed.length > 0) {
-        toast.error(t('contacts.bulkToolbar.partial_failure', { succeeded: result.succeeded.length, failed: result.failed.length, total: selectedIdList.length }));
-      }
-      setSelectedIds(new Set());
-      await refreshAfterBulkOperation();
-    } finally {
-      setBulkInFlight(false);
-    }
+    flushPendingBulkDelete();
+    const ids = [...selectedIdList];
+    const unhide = () =>
+      setPendingDeleteIds((prev) => {
+        const next = new Set(prev);
+        ids.forEach((id) => next.delete(id));
+        return next;
+      });
+    setPendingDeleteIds((prev) => new Set([...prev, ...ids]));
+    setSelectedIds(new Set());
+    if (selectedContactId && ids.includes(selectedContactId)) setSelectedContactId(null);
+
+    const commit = () => {
+      void (async () => {
+        try {
+          const result = await dataService.bulkDeleteContacts(ids);
+          if (result.failed.length > 0) {
+            toast.error(t('contacts.bulkToolbar.partial_failure', { succeeded: result.succeeded.length, failed: result.failed.length, total: ids.length }));
+          }
+          await refreshAfterBulkOperation();
+        } catch (error) {
+          console.error('Bulk delete failed:', error);
+          toast.error(t('contacts.bulkToolbar.partial_failure', { succeeded: 0, failed: ids.length, total: ids.length }));
+        } finally {
+          unhide();
+        }
+      })();
+    };
+
+    const toastId = pulseToast({
+      kind: 'neutral',
+      message: t('contacts.bulkToolbar.success_deleted', { count: ids.length }),
+      duration: BULK_DELETE_UNDO_MS,
+      undo: {
+        onUndo: () => {
+          const pending = pendingBulkDeleteRef.current;
+          if (!pending || pending.toastId !== toastId) return;
+          window.clearTimeout(pending.timer);
+          pendingBulkDeleteRef.current = null;
+          unhide();
+        },
+      },
+    });
+    const timer = window.setTimeout(() => {
+      if (pendingBulkDeleteRef.current?.toastId !== toastId) return;
+      pendingBulkDeleteRef.current = null;
+      commit();
+    }, BULK_DELETE_UNDO_MS);
+    pendingBulkDeleteRef.current = { timer, toastId, commit };
   };
 
   const handleShareToWorkspace = async (workspaceId: string) => {

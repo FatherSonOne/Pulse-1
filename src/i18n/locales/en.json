@@ -162,6 +162,7 @@
       "cancel_cta": "Cancel",
       "success_archived": "Archived {{count}} contacts. Restore from Show archived.",
       "success_restored": "Restored {{count}} contacts.",
+      "success_deleted": "Deleted {{count}} contacts.",
       "success_shared": "Shared {{count}} contacts with {{workspace}}.",
       "partial_failure": "{{succeeded}} of {{total}} succeeded. {{failed}} failed - try again.",
       "range_boundary": "{{count}} rows selected; load more to extend selection"
