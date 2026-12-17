@@ -103,6 +103,7 @@ export interface DBCalendarEvent {
   recurrence_parent_id?: string | null;
   is_recurring_exception?: boolean | null;
   event_status?: CalendarEvent['event_status'];
+  team_calendar_id?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -271,6 +272,7 @@ function dbToEvent(db: DBCalendarEvent): CalendarEvent {
     recurrence_parent_id: db.recurrence_parent_id ?? null,
     is_recurring_exception: db.is_recurring_exception ?? false,
     event_status: db.event_status,
+    team_calendar_id: db.team_calendar_id ?? null,
   };
 }
 
@@ -293,6 +295,8 @@ function eventToDb(event: Partial<CalendarEvent>, userId: string): Partial<DBCal
     recurrence_rule: event.recurrence_rule ?? undefined,
     recurrence_end: event.recurrence_end ?? undefined,
     event_status: event.event_status ?? undefined,
+    // Calendar Cockpit PR 5: which shared team calendar the event is on (null = personal).
+    team_calendar_id: event.team_calendar_id === undefined ? undefined : event.team_calendar_id,
   };
 }
 
@@ -714,6 +718,37 @@ class DataService {
       return [];
     }
     return (data || []).map(dbToEvent);
+  }
+
+  /**
+   * Calendar Cockpit PR 5: teammates' events on the given shared team
+   * calendars (readable through the PR-104 policy). The user's own events are
+   * already loaded by getEvents, so they are left out here. Each event's
+   * calendarId is its team calendar id, so the sidebar visibility toggles work.
+   */
+  async getTeamCalendarEvents(teamCalendarIds: string[]): Promise<CalendarEvent[]> {
+    if (teamCalendarIds.length === 0) return [];
+    // Without a user id the neq below would return my own events as
+    // read-only duplicates, so resolve it from the session or stop.
+    const userId = this.getUserId() || (await supabase.auth.getUser()).data.user?.id || '';
+    if (!userId) return [];
+    const { data, error } = await supabase
+      .from('calendar_events')
+      .select('*')
+      .in('team_calendar_id', teamCalendarIds)
+      .neq('user_id', userId)
+      .order('start_time');
+
+    if (error) {
+      console.error('Error fetching team calendar events:', error);
+      return [];
+    }
+    return ((data || []) as DBCalendarEvent[]).map(db => ({
+      ...dbToEvent(db),
+      calendarId: db.team_calendar_id as string,
+      readOnly: true,
+      ownerId: db.user_id,
+    }));
   }
 
   async createEvent(event: Omit<CalendarEvent, 'id'>): Promise<CalendarEvent | null> {

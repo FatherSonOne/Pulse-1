@@ -31,6 +31,7 @@ describe('upcomingTimedEvents', () => {
       ev('gone', at(12), at(13), { deleted_at: '2026-12-14' }),
       ev('cancel', at(12), at(13), { event_status: 'cancelled' }),
       ev('far', at(9, 0, 20), at(10, 0, 20)),
+      ev('teammate', at(10), at(11), { readOnly: true }),
     ], now, 14);
     expect(list.map(e => e.id)).toEqual(['a', 'b']);
   });

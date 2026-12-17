@@ -64,7 +64,8 @@ const isLive = (e: CalendarEvent) =>
 export function upcomingTimedEvents(events: CalendarEvent[], now: Date, days: number): CalendarEvent[] {
   const end = now.getTime() + days * DAY;
   return events
-    .filter(e => isLive(e) && !e.allDay && e.end.getTime() > now.getTime() && e.start.getTime() <= end)
+    // Teammates' read-only team-calendar events are theirs to resolve, not mine.
+    .filter(e => isLive(e) && !e.readOnly && !e.allDay && e.end.getTime() > now.getTime() && e.start.getTime() <= end)
     .sort((a, b) => a.start.getTime() - b.start.getTime());
 }
 

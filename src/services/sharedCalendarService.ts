@@ -142,7 +142,10 @@ export async function addMember(
     .from('team_calendar_members')
     .upsert(
       { calendar_id: calendarId, user_id: userId, role },
-      { onConflict: 'calendar_id,user_id' },
+      // ON CONFLICT DO NOTHING: team_calendar_members has no UPDATE policy
+      // (PR-104), so a DO UPDATE upsert would be refused by RLS. Re-adding an
+      // existing member is a no-op and keeps their current role.
+      { onConflict: 'calendar_id,user_id', ignoreDuplicates: true },
     );
   if (error) throw error;
 }

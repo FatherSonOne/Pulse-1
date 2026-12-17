@@ -159,6 +159,12 @@ export interface CalendarEvent {
   is_recurring_exception?: boolean;
   deleted_at?: string | null;
   team_calendar_id?: string | null;
+  /** Calendar Cockpit PR 5: a teammate's event on a shared team calendar.
+   *  Readable through calendar_events_team_read (PR-104); only its owner can
+   *  change or delete it. */
+  readOnly?: boolean;
+  /** Owner's user id for events loaded from a shared team calendar. */
+  ownerId?: string;
   event_status?: 'tentative' | 'confirmed' | 'cancelled';
 }
 

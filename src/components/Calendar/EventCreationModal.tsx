@@ -59,6 +59,12 @@ export interface EventCreationModalProps {
   newEventStatus?: EventStatus;
   onStatusChange?: (v: EventStatus) => void;
 
+  /** Team calendars the user belongs to. When present, a Calendar picker
+   *  shows; '' means Personal. Teammates on that calendar can see the event. */
+  teamCalendars?: { id: string; name: string }[];
+  newEventTeamCalendarId?: string;
+  onTeamCalendarChange?: (v: string) => void;
+
   newEventAttendees: string[];
   onAddAttendee: (id: string) => void;
   onRemoveAttendee: (id: string) => void;
@@ -437,6 +443,24 @@ export const EventCreationModal = React.memo<EventCreationModalProps>((props) =>
 
         {/* ── Scrollable body: 3 sections ──────────────────────── */}
         <div className="flex-1 overflow-y-auto px-5 pb-2">
+          {/* Calendar (team calendars, Cockpit PR 5). Always visible so
+              sharing with a team is never hidden in a collapsed section. */}
+          {props.onTeamCalendarChange && props.teamCalendars && props.teamCalendars.length > 0 && (
+            <div className="flex items-center gap-3 py-3">
+              <label htmlFor="event-calendar" className="shrink-0 font-mono text-[10px] font-semibold tracking-[0.12em] uppercase text-(--pulse-ink-3)">Calendar</label>
+              <select
+                id="event-calendar"
+                value={props.newEventTeamCalendarId ?? ''}
+                onChange={(e) => { props.onTeamCalendarChange!(e.target.value); markDirty(); }}
+                className={INPUT_BASE}
+              >
+                <option value="">Personal · only you</option>
+                {props.teamCalendars.map(c => (
+                  <option key={c.id} value={c.id}>{c.name} · team can see</option>
+                ))}
+              </select>
+            </div>
+          )}
           {/* WHEN */}
           <Section
             label="When"
@@ -623,6 +647,7 @@ export const EventCreationModal = React.memo<EventCreationModalProps>((props) =>
                 className={INPUT_BASE}
               />
             </div>
+
           </Section>
 
           {/* WHAT */}

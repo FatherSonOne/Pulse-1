@@ -4,6 +4,7 @@ import { pulseToast } from './toast/pulseToast';
 import { Contact, CalendarEvent, Task } from '../types';
 import { fetchCalendarEvents, fetchTasks, reauthorizeGoogle } from '../services/authService';
 import { dataService } from '../services/dataService';
+import { getMyTeamCalendars, type TeamCalendar } from '../services/sharedCalendarService';
 import { googleCalendarService, GoogleCalendar } from '../services/googleCalendarService';
 import { outlookCalendarService } from '../services/outlookCalendarService';
 import { supabase } from '../services/supabase';
@@ -31,6 +32,7 @@ import JumpToDate from './JumpToDate';
 import ConflictResolutionBanner, { EventConflict, detectConflicts } from './ConflictResolutionBanner';
 import CalendarNeedsYou from './Calendar/CalendarNeedsYou';
 import CalendarBookings from './Calendar/CalendarBookings';
+import CalendarTeam from './Calendar/CalendarTeam';
 import type { NeedsYouItem, ProposedMove } from './Calendar/needsYou';
 import { useCalendarNeedsYou } from '../hooks/useCalendarNeedsYou';
 import { isOverlayOpen } from '../lib/overlayStack';
@@ -114,7 +116,7 @@ const expandPersistedRecurring = (events: CalendarEvent[]): CalendarEvent[] => {
 const CAL_URL_VIEWS: readonly ViewMode[] = ['today', 'month', 'week', 'day', 'year', 'agenda', 'timeline'];
 const toLocalDateParam = (d: Date): string =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-type CalendarScene = 'schedule' | 'needs' | 'bookings';
+type CalendarScene = 'schedule' | 'needs' | 'bookings' | 'team';
 function readCalendarUrlState(): { view?: ViewMode; date?: Date; eventId?: string; scene?: CalendarScene } {
   if (typeof window === 'undefined') return {};
   try {
@@ -128,7 +130,7 @@ function readCalendarUrlState(): { view?: ViewMode; date?: Date; eventId?: strin
       view: v && CAL_URL_VIEWS.includes(v) ? v : undefined,
       date: date && !Number.isNaN(date.getTime()) ? date : undefined,
       eventId: params.get('cal_event') || undefined,
-      scene: params.get('cal_scene') === 'needs' ? 'needs' : params.get('cal_scene') === 'bookings' ? 'bookings' : undefined,
+      scene: (['needs', 'bookings', 'team'] as const).find(s => s === params.get('cal_scene')),
     };
   } catch {
     return {};
@@ -282,6 +284,8 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
   const [newEventLocation, setNewEventLocation] = useState('');
   const [newEventAllDay, setNewEventAllDay] = useState(false);
   const [newEventStatus, setNewEventStatus] = useState<'confirmed' | 'tentative' | 'cancelled'>('confirmed');
+  // Calendar Cockpit PR 5: '' = personal, otherwise a team_calendars.id.
+  const [newEventTeamCalendarId, setNewEventTeamCalendarId] = useState<string>('');
 
   // ─── AI panel state + handlers (extracted to useCalendarAI) ──────────
   // Destructured into the same names the rest of this file uses so the
@@ -447,7 +451,8 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
       try {
         const e = await fetchCalendarEvents();
         const t = await fetchTasks();
-        setEvents(expandPersistedRecurring(e));
+        // Keep teammates' shared-calendar events if they loaded first (PR 5).
+        setEvents(prev => [...expandPersistedRecurring(e), ...prev.filter(x => x.readOnly)]);
         setTasks(t);
       } finally {
         // Skeleton goes away once the local fetch resolves, even if it returns
@@ -483,6 +488,26 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
     loadData();
   }, []);
 
+  // Team calendars (PR 5): teammates' events on calendars I belong to load
+  // read-only (RLS calendar_events_team_read, PR-104). My own events on a
+  // team calendar already come through getCalendarEvents above.
+  const [teamCalendars, setTeamCalendars] = useState<TeamCalendar[]>([]);
+  const loadTeamCalendars = useCallback(async () => {
+    try {
+      const cals = await getMyTeamCalendars();
+      setTeamCalendars(cals);
+      const teamEvents = await dataService.getTeamCalendarEvents(cals.map(c => c.id));
+      setEvents(prev => [...prev.filter(e => !e.readOnly), ...expandPersistedRecurring(teamEvents)]);
+      setVisibleCalendars(prev => {
+        const next = new Set(prev);
+        cals.forEach(c => next.add(c.id));
+        return next;
+      });
+    } catch (err) {
+      console.error('Failed to load team calendars', err);
+    }
+  }, []);
+
   // Resolve current user ID from Supabase auth
   useEffect(() => {
     const resolve = async () => {
@@ -499,6 +524,10 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
     });
     return () => subscription.unsubscribe();
   }, []);
+
+  useEffect(() => {
+    if (currentUserId) void loadTeamCalendars();
+  }, [currentUserId, loadTeamCalendars]);
 
   // Teams persistence lives in useCalendarTeam.
 
@@ -527,11 +556,14 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
       setGoogleCalendars(calendars);
 
       // Add Google calendars to visible set
-      const newVisible = new Set(visibleCalendars);
-      calendars.forEach(cal => {
-        if (cal.primary) newVisible.add(cal.id);
+      // Functional update so team-calendar ids added meanwhile are kept (PR 5).
+      setVisibleCalendars(prev => {
+        const newVisible = new Set(prev);
+        calendars.forEach(cal => {
+          if (cal.primary) newVisible.add(cal.id);
+        });
+        return newVisible;
       });
-      setVisibleCalendars(newVisible);
 
       let googleEvents: CalendarEvent[];
 
@@ -880,6 +912,10 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
   // context menu, modal-detail Delete button) share identical recovery
   // semantics.
   const softDeleteEvent = useCallback((event: CalendarEvent) => {
+    if (event.readOnly) {
+      toast.error('This is a teammate\'s event; only its creator can change it');
+      return;
+    }
     supersedePendingOp(event.id);
     setEvents(prev => prev.filter(e => e.id !== event.id));
 
@@ -988,7 +1024,9 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
           break;
         // Delete selected event — soft-delete with 6s undo
         case 'Delete': case 'Backspace':
-          if (selectedEvent) {
+          if (selectedEvent?.readOnly) {
+            softDeleteEvent(selectedEvent); // shows the see-only notice
+          } else if (selectedEvent) {
             softDeleteEvent(selectedEvent);
             setSelectedEvent(null);
             setShowEventDetail(false);
@@ -1517,6 +1555,7 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
         type: newEventType,
         location: newEventLocation,
         attendees: newEventAttendees.map(id => contacts.find(c => c.id === id)?.email || id),
+        team_calendar_id: newEventTeamCalendarId || null,
       };
 
       // Update in Google Calendar if it's a Google event
@@ -1573,6 +1612,7 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
           attendees: newEventAttendees.map(id => contacts.find(c => c.id === id)?.email || id),
           type: newEventType,
           event_status: newEventStatus,
+          ...(newEventTeamCalendarId ? { team_calendar_id: newEventTeamCalendarId } : {}),
       };
 
       // Persist recurrence as an RRULE on the parent row so the series survives a
@@ -1582,8 +1622,9 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
         newEvent.recurrence_rule = RECURRENCE_RRULE[newEventRecurrence];
       }
 
-      // Create in Google Calendar if connected
-      if (googleConnected) {
+      // Create in Google Calendar if connected. Team-calendar events stay in
+      // Pulse (Supabase) so teammates can read them through RLS.
+      if (googleConnected && !newEventTeamCalendarId) {
         try {
           const googleEvent = await googleCalendarService.createEvent(newEvent);
           newEvent.id = googleEvent.id;
@@ -1681,6 +1722,7 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
     setNewEventLocation('');
     setNewEventAllDay(false);
     setNewEventStatus('confirmed');
+    setNewEventTeamCalendarId('');
     setEditingEvent(null);
   };
 
@@ -2168,7 +2210,14 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
                       </div>
                     )}
 
-                    {/* Action Buttons */}
+                    {/* Action Buttons — teammates' team-calendar events are
+                        read-only (PR-104 "See only"), so they show a note. */}
+                    {selectedEvent.readOnly ? (
+                      <p className="cal-team-ro">
+                        <span className="cal-team-ro-chip">SEE ONLY</span>
+                        On {teamCalendars.find(c => c.id === selectedEvent.calendarId)?.name ?? 'a team calendar'}. Only its creator can edit or delete it.
+                      </p>
+                    ) : (
                     <div className="pt-4 border-t border-zinc-100 dark:border-zinc-800 flex gap-2">
                       <button
                         onClick={() => {
@@ -2179,6 +2228,7 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
                           setNewEventDesc(selectedEvent.description || '');
                           setNewEventColor(selectedEvent.color);
                           setNewEventType(selectedEvent.type);
+                          setNewEventTeamCalendarId(selectedEvent.team_calendar_id ?? '');
                           setShowEventDetail(false);
                           setShowEventModal(true);
                         }}
@@ -2201,6 +2251,7 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
                         <Trash2 className="text-xs" /> Delete
                       </button>
                     </div>
+                    )}
                   </div>
       </>
     );
@@ -2314,6 +2365,10 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
    *  toast cannot overwrite the newer optimistic position.
    */
   const handleEventReschedule = useCallback((event: CalendarEvent, newStart: Date, newEnd: Date) => {
+    if (event.readOnly) {
+      toast.error('This is a teammate\'s event; only its creator can change it');
+      return;
+    }
     // Capture the original BEFORE superseding any prior op — event.start/end
     // here is the visible, post-prior-move position the user is dragging from.
     const originalStart = event.start;
@@ -2472,12 +2527,15 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
   const handleEditEvent = () => {
     if (contextMenu.eventId) {
       const event = events.find(e => e.id === contextMenu.eventId);
-      if (event) {
+      if (event?.readOnly) {
+        toast.error('This is a teammate\'s event; only its creator can change it');
+      } else if (event) {
         setEditingEvent(event);
         setNewEventTitle(event.title);
         setNewEventDate(event.start.toISOString().split('T')[0]);
         setNewEventTime(event.start.toTimeString().slice(0, 5));
         setNewEventDesc(event.description || '');
+        setNewEventTeamCalendarId(event.team_calendar_id ?? '');
         setShowEventModal(true);
       }
     }
@@ -2732,6 +2790,9 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
         onRemoveAttendee={(id) => setNewEventAttendees(prev => prev.filter(a => a !== id))}
         newEventStatus={newEventStatus}
         onStatusChange={setNewEventStatus}
+        teamCalendars={teamCalendars}
+        newEventTeamCalendarId={newEventTeamCalendarId}
+        onTeamCalendarChange={setNewEventTeamCalendarId}
         allEventTypes={allEventTypes}
         contacts={contacts}
         autoDetectEventType={autoDetectEventType}
@@ -2802,6 +2863,8 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
             <div className="cal-masthead-sub">
               {scene === 'needs' ? (
                 <>{needsYou.items.length} {needsYou.items.length === 1 ? 'needs' : 'need'} you · next 14 days</>
+              ) : scene === 'team' ? (
+                <>{teamCalendars.length} team {teamCalendars.length === 1 ? 'calendar' : 'calendars'} · {events.filter(e => e.readOnly).length} shared {events.filter(e => e.readOnly).length === 1 ? 'event' : 'events'}</>
               ) : scene === 'bookings' ? (
                 <>{bookingCounts.pages} {bookingCounts.pages === 1 ? 'page' : 'pages'} · {bookingCounts.newBookings} new {bookingCounts.newBookings === 1 ? 'booking' : 'bookings'}</>
               ) : (
@@ -3026,7 +3089,7 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
               <span className="hidden sm:inline">New event</span>
             </button>
         </div>
-        {/* Scene tabs (Cockpit PR 3). Bookings and Team arrive in PR 4 and 5. */}
+        {/* Scene tabs (Cockpit PR 3-5). */}
         <div className="cal-scene-tabs" role="tablist" aria-label="Calendar scenes">
           <button type="button" role="tab" aria-selected={scene === 'schedule'}
             className={`cal-scene-tab${scene === 'schedule' ? ' is-active' : ''}`}
@@ -3042,6 +3105,11 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
             onClick={() => { setShowEventDetail(false); setScene('bookings'); }}>
             Bookings
             {bookingCounts.newBookings > 0 && <span className="cal-scene-count">{bookingCounts.newBookings}</span>}
+          </button>
+          <button type="button" role="tab" aria-selected={scene === 'team'}
+            className={`cal-scene-tab${scene === 'team' ? ' is-active' : ''}`}
+            onClick={() => { setShowEventDetail(false); setScene('team'); }}>
+            Team
           </button>
         </div>
       </div>
@@ -3115,6 +3183,19 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
             onOpenEvent={openFromNeeds}
             isMobile={isMobile}
             onCounts={setBookingCounts}
+          />
+        </div>
+      )}
+
+      {scene === 'team' && (
+        <div className="flex-1 min-h-0 flex overflow-hidden">
+          <CalendarTeam
+            calendars={teamCalendars}
+            events={events}
+            currentUserId={currentUserId}
+            onOpenEvent={openFromNeeds}
+            onChanged={loadTeamCalendars}
+            isMobile={isMobile}
           />
         </div>
       )}
