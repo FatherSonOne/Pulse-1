@@ -829,6 +829,16 @@ const App: React.FC = () => {
     }
   }, []);
 
+  // Settings keeps ?settings=<section> in the URL while open (Settings.tsx
+  // strips it on close), so a reload re-opens Settings on the same section.
+  useEffect(() => {
+    const section = new URLSearchParams(window.location.search).get('settings');
+    if (section) {
+      setSettingsSection(section);
+      setView(AppView.SETTINGS);
+    }
+  }, []);
+
   // PR-038: push notifications open /?view=messages&thread=<conversation id>.
   // Apply the view once on load, hand the conversation to Messages through the
   // pulse_focus_conversation sentinel, and strip the params so a reload or a
