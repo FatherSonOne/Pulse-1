@@ -93,7 +93,9 @@ class PulseService {
       .from('user_profiles')
       .select('*')
       .eq('id', user.id)
-      .single();
+      // PR-139: maybeSingle, so an account without a profile row gets null
+      // instead of a 406 on every page load.
+      .maybeSingle();
 
     if (error) {
       // Profile might not exist yet
