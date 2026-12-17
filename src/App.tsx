@@ -829,10 +829,15 @@ const App: React.FC = () => {
   // it after the destination consumes it (Calendar/Contacts seed from it on
   // mount and via their false→true effect on the warm path). useCallback keeps
   // their identity stable so the command registration doesn't re-fire per render.
+  // PR-024: "New task" opens the Decisions & Tasks create overlay (the same
+  // section-action bridge as handleSectionAction below). It used to open
+  // Calendar's legacy task panel, which lists tasks but cannot create one.
   const handleNewTask = useCallback(() => {
-    setOpenTaskPanel(true);
-    setView(AppView.CALENDAR);
-    setTimeout(() => setOpenTaskPanel(false), 100);
+    try {
+      sessionStorage.setItem('pulse_pending_section_action', JSON.stringify({ target: 'decisions', action: 'task' }));
+    } catch {}
+    setView(AppView.DECISIONS_TASKS);
+    window.dispatchEvent(new CustomEvent('pulse:section-action', { detail: { target: 'decisions', action: 'task' } }));
   }, []);
   const handleNewContact = useCallback(() => {
     setOpenAddContact(true);

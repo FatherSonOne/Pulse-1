@@ -1054,26 +1054,30 @@ const Dashboard: React.FC<DashboardProps> = ({ user, setView, openSettings }) =>
     }
   };
 
+  const openDecisionsSection = (action?: 'task' | 'prioritize') => {
+    if (action) {
+      try {
+        sessionStorage.setItem('pulse_pending_section_action', JSON.stringify({ target: 'decisions', action }));
+      } catch { /* storage unavailable: open the section only */ }
+    }
+    setView(AppView.DECISIONS_TASKS);
+  };
+
   const handleAIFeatureClick = (featureType: string) => {
     switch (featureType) {
+      // PR-024: these used to open Calendar's legacy task panel, which cannot
+      // create or prioritize, and set pulse_ai_feature_request, which nothing
+      // reads. They now open Decisions & Tasks and, where it has one, the
+      // matching action (create overlay / prioritizer) via the section-action
+      // bridge that CockpitHub drains on mount.
       case 'subtask_generation':
-        // Navigate to calendar/tasks with AI subtask generation ready
-        console.log('Navigate to task with AI subtask generation');
-        setView(AppView.CALENDAR, { openTaskPanel: true });
-        // Store the AI feature request for the calendar view to pick up
-        sessionStorage.setItem('pulse_ai_feature_request', 'subtask_generation');
+        openDecisionsSection();
         break;
       case 'prioritization':
-        // Navigate to tasks and trigger AI prioritization
-        console.log('Navigate to AI task prioritization');
-        setView(AppView.CALENDAR, { openTaskPanel: true });
-        sessionStorage.setItem('pulse_ai_feature_request', 'prioritization');
+        openDecisionsSection('prioritize');
         break;
       case 'natural_language':
-        // Open create task modal in natural language mode
-        console.log('Open create task in natural language mode');
-        setView(AppView.CALENDAR, { openTaskPanel: true });
-        sessionStorage.setItem('pulse_ai_feature_request', 'natural_language');
+        openDecisionsSection('task');
         break;
       case 'workload_balance':
         // Navigate to team view for workload balancing
