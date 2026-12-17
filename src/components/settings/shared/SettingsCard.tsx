@@ -1,4 +1,5 @@
 import React from 'react';
+import { useLedger } from './LedgerScope';
 
 interface SettingsCardProps {
   children: React.ReactNode;
@@ -16,7 +17,11 @@ export const SettingsCard: React.FC<SettingsCardProps> = ({
   children,
   className = '',
   padded = true,
-}) => (
+}) => {
+  // Inside a Ledger section the card becomes a ruled group (no box).
+  const ledger = useLedger();
+  if (ledger) return <section className={`set-group ${className}`}>{children}</section>;
+  return (
   <div
     className={`rounded-xl ${padded ? 'p-6' : ''} ${className}`}
     style={{
@@ -26,4 +31,5 @@ export const SettingsCard: React.FC<SettingsCardProps> = ({
   >
     {children}
   </div>
-);
+  );
+};

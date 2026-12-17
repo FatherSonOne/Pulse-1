@@ -23,6 +23,7 @@ import { EcosystemSettings } from './settings/EcosystemSettings';
 import { WorkspaceSettings } from './settings/WorkspaceSettings';
 import { SecuritySettings } from './settings/SecuritySettings';
 import { ComplianceSettings } from './settings/ComplianceSettings';
+import { LedgerScope } from './settings/shared/LedgerScope';
 
 interface SettingsProps {
   user?: User | null;
@@ -80,6 +81,10 @@ const SECTION_GROUPS: SectionGroup[] = [
 ];
 
 const SECTIONS: SectionItem[] = SECTION_GROUPS.flatMap((g) => g.items);
+
+// Sections already drawn in the Ledger style (ruled groups, no boxed cards).
+// Others keep the card look until their restyle lands.
+const LEDGER_SECTIONS = new Set<string>(['account', 'notifications', 'accessibility']);
 
 const SECTION_KEYWORDS: Record<string, string[]> = {
   account: ['profile', 'avatar', 'name', 'email', 'theme', 'dark', 'light', 'appearance', 'logout', 'sign out', 'password'],
@@ -308,6 +313,11 @@ const Settings: React.FC<SettingsProps> = ({ user, isDarkMode, toggleTheme, init
   );
 
   const renderContent = () => {
+    const content = renderSection();
+    return LEDGER_SECTIONS.has(activeSection) ? <LedgerScope>{content}</LedgerScope> : content;
+  };
+
+  const renderSection = () => {
     switch (activeSection) {
       case 'account':          return <AccountSettings user={user} isDarkMode={isDarkMode} toggleTheme={toggleTheme} />;
       case 'ai_intelligence':  return <AIIntelligenceSettings />;

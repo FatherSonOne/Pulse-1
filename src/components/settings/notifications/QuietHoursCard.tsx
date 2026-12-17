@@ -154,7 +154,7 @@ export const QuietHoursCard: React.FC = () => {
           type="button"
           onClick={handleSave}
           disabled={isSaving || isLoading}
-          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-rose-500 hover:bg-rose-600 rounded-lg transition disabled:opacity-40"
+          className="set-save inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-rose-500 hover:bg-rose-600 rounded-lg transition disabled:opacity-40"
         >
           {isSaving && <Loader2 className="w-4 h-4 animate-spin" />}
           {isSaving ? 'Saving...' : 'Save Quiet Hours'}
