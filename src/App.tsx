@@ -65,6 +65,7 @@ import PulseVoiceLogo from './components/PulseVoiceLogo';
 import { PulseMark } from './components/brand/PulseMark';
 import { voiceCommandService } from './services/voiceCommandService';
 import { subscribeRealtimeIngest } from './services/memoryIngestService';
+import { readDeepLink, stripDeepLink, CONVERSATION_FOCUS_KEY } from './lib/deepLink';
 import PermissionRequestModal from './components/PermissionRequestModal';
 import { usePermissions } from './hooks/usePermissions';
 import { settingsService } from './services/settingsService';
@@ -820,6 +821,20 @@ const App: React.FC = () => {
       setSettingsSection('integrations');
       setView(AppView.SETTINGS);
     }
+  }, []);
+
+  // PR-038: push notifications open /?view=messages&thread=<conversation id>.
+  // Apply the view once on load, hand the conversation to Messages through the
+  // pulse_focus_conversation sentinel, and strip the params so a reload or a
+  // later navigation does not re-apply them.
+  useEffect(() => {
+    const link = readDeepLink(window.location.search);
+    if (!link.view) return;
+    try {
+      if (link.conversationId) sessionStorage.setItem(CONVERSATION_FOCUS_KEY, link.conversationId);
+      window.history.replaceState(window.history.state, '', stripDeepLink(window.location.href));
+    } catch {}
+    setView(link.view);
   }, []);
 
   // Stable handlers backing the global "New task" / "New contact" palette

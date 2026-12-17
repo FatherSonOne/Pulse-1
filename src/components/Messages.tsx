@@ -184,6 +184,7 @@ import { useConversationMoments } from './Messages/useConversationMoments';
 import { MessageInputSection } from './Messages/MessageInputSection';
 import { contactThreadMode, canSendInLegacyThread } from './Messages/contactThreadMode';
 import { takeFocusThread } from './Messages/focusThread';
+import { CONVERSATION_FOCUS_KEY } from '../lib/deepLink';
 import { MESSAGE_TEMPLATES as MSG_TEMPLATES_CONST, REACTION_CATEGORIES as REACTION_CATS_CONST, generateSmartTemplateText as genSmartTemplate } from './Messages/messageConstants';
 import { usePulseMessagesStore } from '../store/pulseMessagesStore';
 
@@ -1409,6 +1410,18 @@ const Messages: React.FC<MessagesProps> = ({ apiKey, contacts, initialContactId,
         setTimeout(() => el.removeAttribute('data-focus-flash'), 2200);
       }, 450);
     })();
+  }, [selectPulseConversation]);
+
+  // PR-038: a push-notification link (/?view=messages&thread=<id>) leaves the
+  // Pulse conversation id in pulse_focus_conversation (App reads the URL).
+  // Drained once on mount, like the pulse_focus_message reader above.
+  useEffect(() => {
+    let conversationId: string | null = null;
+    try {
+      conversationId = sessionStorage.getItem(CONVERSATION_FOCUS_KEY);
+      if (conversationId) sessionStorage.removeItem(CONVERSATION_FOCUS_KEY);
+    } catch {}
+    if (conversationId) void selectPulseConversation(conversationId);
   }, [selectPulseConversation]);
 
   // PR-020: the Dashboard's "Awaiting your reply" rows set pulse_focus_thread to
