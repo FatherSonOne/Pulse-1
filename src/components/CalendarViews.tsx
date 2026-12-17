@@ -4,6 +4,7 @@ import { getEventTypeMeta } from '../services/customEventTypesService';
 import { useCalendarTravelBuffers, bufferChipCopy, BufferInfo } from '../hooks/useCalendarTravelBuffers';
 
 import { Car, ChevronLeft, ChevronRight, Ellipsis, MapPin, Sun } from 'lucide-react';
+import { layoutDayEvents } from './Calendar/weekLayout';
 
 // ============================================
 // SHARED TYPES & UTILITIES
@@ -730,6 +731,8 @@ export const WeekView: React.FC<ViewProps> = ({
         <div className="cal-week-days-grid">
           {weekDays.map((date, dayIndex) => {
             const dayEvents = getEventsForDay(date).filter(e => !e.allDay);
+            // Overlapping events sit side by side instead of stacking.
+            const lanes = layoutDayEvents(dayEvents);
             const dayOverlays = getOverlaysForDay(date);
             const dayIsToday = isToday(date);
 
@@ -781,6 +784,7 @@ export const WeekView: React.FC<ViewProps> = ({
                   const top = startHour * 48;
                   const height = Math.max(duration * 48, 24);
                   const isDragging = ghost?.eventId === ev.id;
+                  const lane = lanes.get(ev.id) ?? { col: 0, cols: 1 };
 
                   return (
                     <div
@@ -788,15 +792,22 @@ export const WeekView: React.FC<ViewProps> = ({
                       role="button"
                       tabIndex={0}
                       aria-label={`${ev.title}, ${formatTime(ev.start)}${ev.location ? `, ${ev.location}` : ''}`}
-                      className={`cal-week-event cal-event-typed${isDragging ? ' cal-event-dragging' : ''}`}
-                      style={{ top: `${top}px`, height: `${height}px`, ...getEventTypeStyle(ev.type, ev.color) }}
+                      className={`cal-week-event cal-event-typed${isDragging ? ' cal-event-dragging' : ''}${lane.cols > 1 ? ' is-split' : ''}${height < 40 ? ' is-short' : ''}`}
+                      style={{
+                        top: `${top}px`,
+                        height: `${height}px`,
+                        left: `calc(${(lane.col / lane.cols) * 100}% + 2px)`,
+                        width: `calc(${100 / lane.cols}% - 4px)`,
+                        right: 'auto',
+                        ...getEventTypeStyle(ev.type, ev.color),
+                      }}
                       onMouseDown={(e) => dragMouseDown(e, ev, e.currentTarget.closest('.cal-week-day-column') as HTMLElement, date)}
                       onClick={() => onEventClick?.(ev)}
                       onKeyDown={(e) => e.key === 'Enter' && onEventClick?.(ev)}
                     >
                       <div className="cal-week-event-title">
                         <i className={`fa-solid ${getEventTypeIcon(ev.type)} cal-event-type-icon`} aria-hidden="true" />
-                        {ev.title}
+                        <span className="cal-week-event-name">{ev.title}</span>
                       </div>
                       {duration >= 0.75 && (
                         <div className="cal-week-event-time">{formatTime(ev.start)}</div>

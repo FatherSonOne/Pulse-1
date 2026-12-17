@@ -3375,8 +3375,9 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
                  className="absolute bottom-20 left-1/2 -translate-x-1/2 z-30 pointer-events-none"
                  aria-live="polite"
                >
-                 <div className="flex items-center gap-2.5 px-4 py-2.5 bg-zinc-900/90 dark:bg-zinc-100/90 text-white dark:text-zinc-900 text-sm font-medium rounded-full shadow-xl backdrop-blur-xs animate-fade-in">
-                   <ArrowLeftRight className="text-zinc-400 dark:text-zinc-500 w-3.5 h-3.5" />
+                 <div className="flex items-center gap-2.5 px-4 py-2.5 bg-(--pulse-ink) text-(--pulse-canvas) text-sm font-medium rounded-full shadow-xl animate-fade-in whitespace-nowrap">
+                   {/* Inverse ink pill: the zinc classes rendered white-on-white live. */}
+                   <ArrowLeftRight className="w-3.5 h-3.5 opacity-70" />
                    Swipe left or right to navigate weeks
                  </div>
                </div>
