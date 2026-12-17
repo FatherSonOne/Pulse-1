@@ -843,7 +843,9 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
     const newDate = new Date(currentDate);
     if (viewMode === 'year') newDate.setFullYear(newDate.getFullYear() - 1);
     else if (viewMode === 'month' || viewMode === 'agenda') newDate.setMonth(newDate.getMonth() - 1);
-    else if (viewMode === 'week' || viewMode === 'timeline') newDate.setDate(newDate.getDate() - 14);
+    // Week shows 7 days; the timeline view shows 14 (CalendarTimelineView DAY_COUNT).
+    else if (viewMode === 'week') newDate.setDate(newDate.getDate() - 7);
+    else if (viewMode === 'timeline') newDate.setDate(newDate.getDate() - 14);
     else newDate.setDate(newDate.getDate() - 1);
     setCurrentDate(newDate);
   }, [currentDate, viewMode]);
@@ -853,7 +855,8 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
     const newDate = new Date(currentDate);
     if (viewMode === 'year') newDate.setFullYear(newDate.getFullYear() + 1);
     else if (viewMode === 'month' || viewMode === 'agenda') newDate.setMonth(newDate.getMonth() + 1);
-    else if (viewMode === 'week' || viewMode === 'timeline') newDate.setDate(newDate.getDate() + 14);
+    else if (viewMode === 'week') newDate.setDate(newDate.getDate() + 7);
+    else if (viewMode === 'timeline') newDate.setDate(newDate.getDate() + 14);
     else newDate.setDate(newDate.getDate() + 1);
     setCurrentDate(newDate);
   }, [currentDate, viewMode]);
@@ -1577,12 +1580,16 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
         start,
         end,
         description: newEventDesc,
-        allDay: newEventAllDay || !newEventTime,
+        // All day only when the toggle says so. The old `|| !newEventTime`
+        // saved events as all-day whenever the modal showed its 09:00
+        // fallback without the field being touched (live walk bug 4).
+        allDay: newEventAllDay,
         color: newEventColor,
         type: newEventType,
         location: newEventLocation,
         attendees: newEventAttendees.map(id => contacts.find(c => c.id === id)?.email || id),
         team_calendar_id: newEventTeamCalendarId || null,
+        event_status: newEventStatus,
       };
 
       // Update in Google Calendar if it's a Google event
@@ -1633,7 +1640,7 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
           end,
           color: newEventColor,
           calendarId: 'user',
-          allDay: newEventAllDay || !newEventTime,
+          allDay: newEventAllDay,
           description: newEventDesc,
           location: newEventLocation,
           attendees: newEventAttendees.map(id => contacts.find(c => c.id === id)?.email || id),
@@ -1751,6 +1758,27 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
     setNewEventStatus('confirmed');
     setNewEventTeamCalendarId('');
     setEditingEvent(null);
+  };
+
+  // Fill the event form from an existing event (Edit in the detail view or
+  // the context menu). Before this, both paths set only title/date/time/desc,
+  // so saving an edit reset the end time to start + 1h, cleared the
+  // location and attendees, and used the UTC date (wrong day for evening
+  // events west of UTC).
+  const loadEventIntoForm = (event: CalendarEvent) => {
+    setEditingEvent(event);
+    setNewEventTitle(event.title);
+    setNewEventDate(toLocalDateParam(event.start));
+    setNewEventTime(event.start.toTimeString().slice(0, 5));
+    setNewEventEndTime(event.end.toTimeString().slice(0, 5));
+    setNewEventAllDay(!!event.allDay);
+    setNewEventDesc(event.description || '');
+    setNewEventLocation(event.location || '');
+    setNewEventAttendees((event.attendees ?? []).map(a => contacts.find(c => c.email === a)?.id ?? a));
+    setNewEventColor(event.color);
+    setNewEventType(event.type);
+    if (event.event_status) setNewEventStatus(event.event_status);
+    setNewEventTeamCalendarId(event.team_calendar_id ?? '');
   };
 
   // Filter events by search and type
@@ -2248,14 +2276,7 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
                     <div className="pt-4 border-t border-zinc-100 dark:border-zinc-800 flex gap-2">
                       <button
                         onClick={() => {
-                          setEditingEvent(selectedEvent);
-                          setNewEventTitle(selectedEvent.title);
-                          setNewEventDate(selectedEvent.start.toISOString().split('T')[0]);
-                          setNewEventTime(selectedEvent.start.toTimeString().slice(0, 5));
-                          setNewEventDesc(selectedEvent.description || '');
-                          setNewEventColor(selectedEvent.color);
-                          setNewEventType(selectedEvent.type);
-                          setNewEventTeamCalendarId(selectedEvent.team_calendar_id ?? '');
+                          loadEventIntoForm(selectedEvent);
                           setShowEventDetail(false);
                           setShowEventModal(true);
                         }}
@@ -2465,6 +2486,12 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
 
   // ─── Needs you scene (Cockpit PR 3) ──────────────────────────────────────
   const needsYou = useCalendarNeedsYou(events, scene === 'needs', currentUserId);
+  // Masthead count for the Team scene: every live event on my team calendars,
+  // mine included (recurring instances count once per occurrence loaded).
+  const teamEventCount = useMemo(
+    () => events.filter(e => (e.readOnly || !!e.team_calendar_id) && !e.deleted_at).length,
+    [events],
+  );
   const [needsSelectedKey, setNeedsSelectedKey] = useState<string | null>(null);
   const selectNeedsItem = useCallback((item: NeedsYouItem) => {
     setNeedsSelectedKey(item.key);
@@ -2557,12 +2584,7 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
       if (event?.readOnly) {
         toast.error('This is a teammate\'s event; only its creator can change it');
       } else if (event) {
-        setEditingEvent(event);
-        setNewEventTitle(event.title);
-        setNewEventDate(event.start.toISOString().split('T')[0]);
-        setNewEventTime(event.start.toTimeString().slice(0, 5));
-        setNewEventDesc(event.description || '');
-        setNewEventTeamCalendarId(event.team_calendar_id ?? '');
+        loadEventIntoForm(event);
         setShowEventModal(true);
       }
     }
@@ -2891,7 +2913,7 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
               {scene === 'needs' ? (
                 <>{needsYou.items.length} {needsYou.items.length === 1 ? 'needs' : 'need'} you · next 14 days</>
               ) : scene === 'team' ? (
-                <>{teamCalendars.length} team {teamCalendars.length === 1 ? 'calendar' : 'calendars'} · {events.filter(e => e.readOnly).length} shared {events.filter(e => e.readOnly).length === 1 ? 'event' : 'events'}</>
+                <>{teamCalendars.length} team {teamCalendars.length === 1 ? 'calendar' : 'calendars'} · {teamEventCount} {teamEventCount === 1 ? 'event' : 'events'} on them</>
               ) : scene === 'bookings' ? (
                 <>{bookingCounts.pages} {bookingCounts.pages === 1 ? 'page' : 'pages'} · {bookingCounts.newBookings} new {bookingCounts.newBookings === 1 ? 'booking' : 'bookings'}</>
               ) : (

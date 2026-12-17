@@ -760,7 +760,11 @@ const App: React.FC = () => {
       ? AppView.MEETINGS
       : (typeof window !== 'undefined' && window.location.hash.startsWith('#guide/'))
         ? AppView.USERS_GUIDE
-        : AppView.DASHBOARD
+        // Calendar deep links (?cal_view=…&cal_date=…&cal_event=…) open the
+        // Calendar on load. Calendar removes these params when it unmounts.
+        : (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('cal_view'))
+          ? AppView.CALENDAR
+          : AppView.DASHBOARD
   );
 
   // Mobile slim-bar sheets (bottom ☰ navigation / "+" quick actions). Declared

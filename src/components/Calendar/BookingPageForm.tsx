@@ -118,7 +118,7 @@ export const BookingPageForm: React.FC<BookingPageFormProps> = ({ page, onSaved,
         <label className="text-xs text-zinc-500 uppercase font-bold mb-1 block">URL slug</label>
         <div className="flex items-center">
           <span className="text-xs text-zinc-400 bg-(--pulse-surface-raised) dark:bg-(--pulse-surface-raised) border border-r-0 border-(--pulse-border-strong) rounded-l-lg px-2 py-2 whitespace-nowrap">/book/</span>
-          <input type="text" required minLength={3} maxLength={60} pattern="[a-z0-9-]+" value={form.slug} onChange={e => setForm(p => ({ ...p, slug: slugify(e.target.value) }))} placeholder="intro-call"
+          <input type="text" required minLength={3} maxLength={60} pattern="[a-z0-9\-]+" value={form.slug} onChange={e => setForm(p => ({ ...p, slug: slugify(e.target.value) }))} placeholder="intro-call"
             className="flex-1 bg-(--pulse-surface) dark:bg-(--pulse-canvas) border border-(--pulse-border-strong) rounded-r-lg px-3 py-2 text-sm dark:text-white outline-hidden focus:border-(--pulse-rose) transition" />
         </div>
       </div>

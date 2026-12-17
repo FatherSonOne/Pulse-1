@@ -484,8 +484,10 @@ export const EventCreationModal = React.memo<EventCreationModalProps>((props) =>
               All day
             </label>
 
-            {/* Date + Time row */}
-            <div className="grid grid-cols-2 gap-3">
+            {/* Date + Time row. The times get the wider share (and the row
+                stacks on narrow screens) so "09:00" isn't cropped by the
+                native picker icon. */}
+            <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] gap-3">
               <div>
                 <MonoLabel htmlFor="event-date">Date</MonoLabel>
                 <input

@@ -4,7 +4,6 @@
  * Route: /book/:slug
  */
 import React, { useState, useEffect } from 'react';
-import { useParams } from 'react-router-dom';
 import { Calendar, Clock, CheckCircle, ChevronLeft } from 'lucide-react';
 import {
   BookingPage as BookingPageData,
@@ -27,7 +26,10 @@ function fmtTime(d: Date): string {
 type Step = 'calendar' | 'time' | 'form' | 'confirmed';
 
 export const BookingPage: React.FC = () => {
-  const { slug } = useParams<{ slug: string }>();
+  // App.tsx renders this page outside any Router (public route check on
+  // window.location), so react-router's useParams returned no slug and the
+  // page spun forever. Read the slug straight from the path instead.
+  const slug = decodeURIComponent(window.location.pathname.replace(/^\/book\//, '').split('/')[0] ?? '');
   const [page, setPage] = useState<BookingPageData | null>(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
@@ -49,7 +51,7 @@ export const BookingPage: React.FC = () => {
   const [emailSent, setEmailSent] = useState(false);
 
   useEffect(() => {
-    if (!slug) return;
+    if (!slug) { setNotFound(true); setLoading(false); return; }
     getBookingPage(slug).then(p => {
       if (!p) setNotFound(true);
       else setPage(p);
