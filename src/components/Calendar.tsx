@@ -529,6 +529,33 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
     if (currentUserId) void loadTeamCalendars();
   }, [currentUserId, loadTeamCalendars]);
 
+  // Live updates for teammates' events (calendar_events is in the realtime
+  // publication since PR-115; RLS limits rows to calendars I belong to).
+  // Any change by someone else refetches the team events, debounced.
+  const teamCalendarKey = teamCalendars.map(c => c.id).sort().join(',');
+  useEffect(() => {
+    if (!currentUserId || !teamCalendarKey) return;
+    let timer: number | undefined;
+    const channel = supabase
+      .channel(`calendar_team_events:${currentUserId}`)
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'calendar_events',
+        filter: `team_calendar_id=in.(${teamCalendarKey})`,
+      }, (payload) => {
+        const row = (payload.new && Object.keys(payload.new).length ? payload.new : payload.old) as { user_id?: string } | undefined;
+        if (row?.user_id === currentUserId) return;
+        window.clearTimeout(timer);
+        timer = window.setTimeout(() => { void loadTeamCalendars(); }, 400);
+      })
+      .subscribe();
+    return () => {
+      window.clearTimeout(timer);
+      void supabase.removeChannel(channel);
+    };
+  }, [currentUserId, teamCalendarKey, loadTeamCalendars]);
+
   // Teams persistence lives in useCalendarTeam.
 
   // Persist goals to localStorage on change
@@ -3348,6 +3375,7 @@ const Calendar: React.FC<CalendarProps> = ({ contacts, openTaskPanel = false, on
                  onEventClick={openEventDetail}
                  onEventReschedule={handleEventReschedule}
                  weekStartsOn={weekStartsOn}
+                 focusEvent={showEventDetail ? selectedEvent : null}
                />
              )}
 

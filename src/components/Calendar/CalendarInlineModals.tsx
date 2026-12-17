@@ -63,7 +63,7 @@ export const CalendarInlineModals: React.FC<CalendarInlineModalsProps> = ({
           <div className="bg-(--pulse-surface) dark:bg-(--pulse-surface) border border-(--pulse-border) rounded-2xl w-full max-w-md shadow-2xl animate-scale-in">
             <div className="p-6 border-b border-(--pulse-border) flex items-center justify-between">
               <h3 className="text-lg font-bold dark:text-white">
-                {editingTeam ? 'Edit Team' : 'Create New Team'}
+                {editingTeam ? 'Edit invite group' : 'New invite group'}
               </h3>
               <button onClick={() => { setShowTeamModal(false); resetTeamForm(); }} className="text-zinc-400 hover:text-zinc-600">
                 <X />
@@ -71,7 +71,7 @@ export const CalendarInlineModals: React.FC<CalendarInlineModalsProps> = ({
             </div>
             <div className="p-6 space-y-4">
               <div>
-                <label className="font-mono text-[10px] tracking-widest text-(--pulse-ink-3) uppercase font-semibold mb-1.5 block">Team Name</label>
+                <label className="font-mono text-[10px] tracking-widest text-(--pulse-ink-3) uppercase font-semibold mb-1.5 block">Group name</label>
                 <input
                   type="text"
                   value={newTeamName}
@@ -140,7 +140,7 @@ export const CalendarInlineModals: React.FC<CalendarInlineModalsProps> = ({
                   onClick={editingTeam ? handleUpdateTeam : handleCreateTeam}
                   className="px-5 py-2 bg-zinc-900 dark:bg-white text-white dark:text-black rounded-lg text-sm font-bold hover:opacity-90 transition"
                 >
-                  {editingTeam ? 'Save Changes' : 'Create Team'}
+                  {editingTeam ? 'Save changes' : 'Create group'}
                 </button>
               </div>
             </div>

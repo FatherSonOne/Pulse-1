@@ -38,6 +38,9 @@ interface ViewProps {
   weekStartsOn?: 'sunday' | 'monday';
   /** Show ISO week numbers in the month grid gutter. (#133) */
   showWeekNumbers?: boolean;
+  /** Week view: the open event. If it is in this week but off screen, the
+   *  grid scrolls to it (opening from Team, Needs you or Bookings). */
+  focusEvent?: CalendarEvent | null;
 }
 
 // ─── Drag-to-reschedule hook ──────────────────────────────────────────────────
@@ -601,6 +604,7 @@ export const WeekView: React.FC<ViewProps> = ({
   onEventClick,
   onEventReschedule,
   weekStartsOn = 'sunday',
+  focusEvent,
 }) => {
   const today = new Date();
   const hours = Array.from({ length: 24 }, (_, i) => i);
@@ -639,6 +643,18 @@ export const WeekView: React.FC<ViewProps> = ({
       bodyRef.current.scrollTop = scrollTo;
     }
   }, []); // only on mount
+
+  // Bring the open event into view when it sits in this week but off screen.
+  const focusStartMs = focusEvent?.start.getTime();
+  useEffect(() => {
+    const body = bodyRef.current;
+    if (!body || !focusEvent || focusEvent.allDay) return;
+    if (!weekDays.some(d => isSameDay(d, focusEvent.start))) return;
+    const top = (focusEvent.start.getHours() + focusEvent.start.getMinutes() / 60) * 48;
+    if (top < body.scrollTop || top + 48 > body.scrollTop + body.clientHeight) {
+      body.scrollTo({ top: Math.max(0, top - 96), behavior: 'smooth' });
+    }
+  }, [focusEvent?.id, focusStartMs, weekDays]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const formatHour = (hour: number): string => {
     if (hour === 0) return '12 AM';

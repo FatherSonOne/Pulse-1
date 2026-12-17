@@ -224,12 +224,12 @@ export const CalendarSidebar: React.FC<CalendarSidebarProps> = ({
       {/* Team Section */}
       <div className="flex-1">
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-xs font-bold text-zinc-400 uppercase tracking-widest">Team</h3>
+          <h3 className="text-xs font-bold text-zinc-400 uppercase tracking-widest">Invite groups</h3>
           <div className="flex items-center gap-2">
             <button
               onClick={() => setShowTeamModal(true)}
               className="text-(--pulse-rose-bright) hover:text-(--pulse-rose) transition"
-              title="Create New Team"
+              title="New invite group"
             >
               <Plus className="text-[10px]" />
             </button>
@@ -237,7 +237,7 @@ export const CalendarSidebar: React.FC<CalendarSidebarProps> = ({
               <button
                 onClick={() => openEditTeam(selectedTeam)}
                 className="text-zinc-400 hover:text-zinc-600 transition"
-                title="Edit Team"
+                title="Edit invite group"
               >
                 <Pen className="text-[10px]" />
               </button>
@@ -263,12 +263,12 @@ export const CalendarSidebar: React.FC<CalendarSidebarProps> = ({
           {teamMembers.length === 0 ? (
             <div className="text-center py-4">
               <Users className="text-zinc-300 dark:text-zinc-600 text-2xl mb-2" />
-              <p className="text-xs text-zinc-500">No team members yet</p>
+              <p className="text-xs text-zinc-500">Group the contacts you often invite</p>
               <button
                 onClick={() => openEditTeam(selectedTeam!)}
                 className="text-xs text-(--pulse-rose-text) hover:text-(--pulse-rose-deep) mt-2"
               >
-                Add members
+                Add contacts
               </button>
             </div>
           ) : (
