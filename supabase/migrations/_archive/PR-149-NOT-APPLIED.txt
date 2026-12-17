@@ -1,0 +1,16 @@
+PR-149 (decided by Frankie 2026-12-17: archive the 3, rename the 76)
+
+These three migrations were never applied to the live database (pulse-chat) and
+must NOT be applied without a new decision. They drop things that still exist
+live, and src/ still reads the contact home_/work_ location columns:
+
+  20260517000001_drop_contact_location_columns.sql
+  20260517000002_drop_ecosystem_inbound_diagnostics.sql
+  20260520000000_drop_test_matrix_results.sql
+
+The Supabase CLI reads only the top level of supabase/migrations, so files here
+are ignored by `supabase db push`.
+
+In the same change, 76 migration files were renamed to the version recorded in
+supabase_migrations.schema_migrations for the same migration name, so
+`supabase db push` no longer sees them as unapplied.
