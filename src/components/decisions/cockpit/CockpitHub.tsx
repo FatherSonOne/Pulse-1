@@ -36,6 +36,7 @@ import { CreateOverlay, type CreateMode } from './create/CreateOverlay';
 import { taskSourceTarget } from './taskSource';
 import { pulseToast } from '../../toast';
 import { BULK_DELETE_UNDO_MS, restoreInOrder, failedIds } from './deferredBulkDelete';
+import { remindDecisionVoters } from './decisionReminder';
 import type { FrameId } from '../wizard/types';
 import { AlertsPanel } from '../AlertsPanel';
 import { ConversationalAssistant } from '../ConversationalAssistant';
@@ -702,10 +703,24 @@ export function CockpitHub({ user, workspaceId }: CockpitHubProps) {
 
   const handleNudgeAction = useCallback((nudge: Nudge) => {
     switch (nudge.actionType) {
-      case 'send_reminder':
-        toast.success(`Reminder queued for: ${nudge.relatedTitle}`);
-        handleDismissNudge(nudge.id);
+      case 'send_reminder': {
+        // PR-081: this used to show a fake success toast and send nothing.
+        if (!nudge.relatedId) break;
+        void remindDecisionVoters(nudge.relatedId)
+          .then((count) => {
+            if (count > 0) {
+              toast.success(`Reminder sent to ${count} ${count === 1 ? 'teammate' : 'teammates'}`);
+            } else {
+              toast('No one to remind — everyone has voted, or teammates haven’t enabled notifications', { icon: '🔕' });
+            }
+            handleDismissNudge(nudge.id);
+          })
+          .catch((error) => {
+            console.error('Failed to send reminder:', error);
+            toast.error('Could not send reminder');
+          });
         break;
+      }
       case 'reassign': {
         const task = tasks.find((t) => t.id === nudge.relatedId);
         if (task) setTaskToReassign(task);
