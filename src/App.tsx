@@ -66,6 +66,7 @@ import { PulseMark } from './components/brand/PulseMark';
 import { voiceCommandService } from './services/voiceCommandService';
 import { subscribeRealtimeIngest } from './services/memoryIngestService';
 import { readDeepLink, stripDeepLink, CONVERSATION_FOCUS_KEY } from './lib/deepLink';
+import { resolveSignalContactId } from './components/Briefing/resolveSignalContact';
 import PermissionRequestModal from './components/PermissionRequestModal';
 import { usePermissions } from './hooks/usePermissions';
 import { settingsService } from './services/settingsService';
@@ -871,6 +872,14 @@ const App: React.FC = () => {
     window.dispatchEvent(new CustomEvent('pulse:contacts:open-contact', { detail: { id } }));
     setView(AppView.CONTACTS);
   }, []);
+  // PR-046: a Briefing signal's person opens that contact's card. Its subjectId
+  // is a contact_identifier (id, email, phone or name); unresolved ones fall
+  // back to the Contacts list as before.
+  const handleOpenSignalContact = useCallback((identifier?: string) => {
+    const id = resolveSignalContactId(contacts, identifier);
+    if (id) handleOpenContact(id);
+    else setView(AppView.CONTACTS);
+  }, [contacts, handleOpenContact]);
   const handleMessageContact = useCallback((id: string) => {
     setSelectedContactId(id);
     setView(AppView.MESSAGES);
@@ -1577,7 +1586,7 @@ const App: React.FC = () => {
               return <AnalyticsHome
                 initialTab="messages"
                 onClose={() => setView(AppView.DASHBOARD)}
-                onOpenContact={() => setView(AppView.CONTACTS)}
+                onOpenContact={handleOpenSignalContact}
                 onOpenMessages={() => setView(AppView.MESSAGES)}
                 onOpenCalendar={() => setView(AppView.CALENDAR)}
               />;
@@ -1587,7 +1596,7 @@ const App: React.FC = () => {
               return <AnalyticsHome
                 initialTab="briefing"
                 onClose={() => setView(AppView.DASHBOARD)}
-                onOpenContact={() => setView(AppView.CONTACTS)}
+                onOpenContact={handleOpenSignalContact}
                 onOpenMessages={() => setView(AppView.MESSAGES)}
                 onOpenCalendar={() => setView(AppView.CALENDAR)}
               />;
