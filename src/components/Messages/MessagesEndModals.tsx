@@ -20,6 +20,7 @@ import { NetworkGraph } from '../MessageEnhancements/NetworkGraph';
 import { ContextPanel } from '../context';
 import { TaskExtractor } from '../tasks/TaskExtractor';
 import { ChannelArtifactComponent } from '../artifacts';
+import { getCurrentWorkspaceId } from '../../services/ai/getWorkspaceId';
 
 const FeatureSettingsPanel = lazy(() =>
   import('./FeatureSettingsPanel').then(m => ({ default: m.FeatureSettingsPanel }))
@@ -312,7 +313,9 @@ export const MessagesEndModals = React.memo<MessagesEndModalsProps>((props) => {
             </div>
             <div className="flex-1 overflow-y-auto">
               <TaskExtractor
-                workspaceId={props.activeThread?.id || props.activePulseConv?.id || ''}
+                // PR-025: the active workspace, not the thread/conversation id (a thread
+                // id as workspace_id fails the extracted_tasks workspace policy).
+                workspaceId={getCurrentWorkspaceId() || ''}
                 userId={props.currentUser?.id || ''}
                 messages={props.activeThread?.messages || []}
                 contacts={props.contacts}

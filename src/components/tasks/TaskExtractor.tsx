@@ -22,6 +22,8 @@ import { taskService, Task, ExtractedTask } from '../../services/taskService';
 import { Message, Contact } from '../../types';
 import './TaskExtractor.css';
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 interface TaskExtractorProps {
   workspaceId: string;
   userId: string;
@@ -148,22 +150,27 @@ export const TaskExtractor: React.FC<TaskExtractorProps> = ({
 
     for (const task of selectedTasks) {
       // Find contact ID by name if assigned
+      // PR-025: assignee_id holds a Pulse user id, so only a contact who is a
+      // Pulse user can be assigned; a contact row id would point at nobody.
       let assignedTo: string | undefined;
       if (task.assigned_to) {
         const contact = contacts.find(
           (c) => c.name.toLowerCase() === task.assigned_to?.toLowerCase()
         );
-        assignedTo = contact?.id;
+        assignedTo = contact?.pulseUserId;
       }
 
       const createdTask = await taskService.createTask({
         workspace_id: workspaceId,
-        message_id: task.sourceMessageId,
+        // PR-025: the service's field names (they were message_id, assigned_to and
+        // due_date, so link, assignee and due date were silently dropped).
+        // origin_message_id is a uuid column; legacy thread message ids may not be.
+        origin_message_id: task.sourceMessageId && UUID_RE.test(task.sourceMessageId) ? task.sourceMessageId : undefined,
         title: task.title,
         description: task.description,
         priority: task.priority,
-        assigned_to: assignedTo,
-        due_date: task.due_date,
+        assignee_id: assignedTo,
+        deadline: task.due_date,
         created_by: userId
       });
 
