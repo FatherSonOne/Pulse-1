@@ -374,7 +374,8 @@ export function CockpitHub({ user, workspaceId }: CockpitHubProps) {
       }
       if (entry.kind === 'task') {
         try {
-          await taskService.updateTaskStatus(entry.task.id, 'done');
+          // PR-079: the service resolves false on error instead of throwing.
+          if (!(await taskService.updateTaskStatus(entry.task.id, 'done'))) throw new Error('updateTaskStatus returned false');
           setTasks((prev) => prev.map((t) => (t.id === entry.task.id ? { ...t, status: 'done' } : t)));
           toast.success('Marked done');
           void regenerateRecurring(entry.task);
@@ -398,7 +399,8 @@ export function CockpitHub({ user, workspaceId }: CockpitHubProps) {
         return;
       }
       try {
-        await decisionService.castVote({ decision_id: entry.decision.id, user_id: user.id, choice: 'approve' });
+        const vote = await decisionService.castVote({ decision_id: entry.decision.id, user_id: user.id, choice: 'approve' });
+        if (!vote) throw new Error('castVote returned null'); // PR-079
         toast.success('Approved');
         loadDecisions();
       } catch (error) {
@@ -418,7 +420,7 @@ export function CockpitHub({ user, workspaceId }: CockpitHubProps) {
     async (taskId: string, status: Task['status']) => {
       patchTaskLocal(taskId, { status });
       try {
-        await taskService.updateTaskStatus(taskId, status);
+        if (!(await taskService.updateTaskStatus(taskId, status))) throw new Error('updateTaskStatus returned false'); // PR-079
         if (status === 'done') {
           const completed = tasks.find((t) => t.id === taskId);
           if (completed) void regenerateRecurring(completed);
@@ -440,7 +442,7 @@ export function CockpitHub({ user, workspaceId }: CockpitHubProps) {
     async (taskId: string, updates: Partial<Task>) => {
       patchTaskLocal(taskId, updates);
       try {
-        await taskService.updateTask(taskId, updates);
+        if (!(await taskService.updateTask(taskId, updates))) throw new Error('updateTask returned false'); // PR-079
       } catch (error) {
         console.error('Failed to save task:', error);
         toast.error('Could not save changes');
@@ -459,7 +461,7 @@ export function CockpitHub({ user, workspaceId }: CockpitHubProps) {
     async (taskId: string) => {
       setTasks((prev) => prev.filter((t) => t.id !== taskId));
       try {
-        await taskService.deleteTask(taskId);
+        if (!(await taskService.deleteTask(taskId))) throw new Error('deleteTask returned false'); // PR-079
         toast.success('Task deleted');
       } catch (error) {
         console.error('Failed to delete task:', error);
@@ -499,7 +501,9 @@ export function CockpitHub({ user, workspaceId }: CockpitHubProps) {
       const completed = tasks.filter((t) => idSet.has(t.id));
       setTasks((prev) => prev.map((t) => (idSet.has(t.id) ? { ...t, status: 'done' } : t)));
       try {
-        await Promise.all(taskIds.map((id) => taskService.updateTaskStatus(id, 'done')));
+        const results = await Promise.all(taskIds.map((id) => taskService.updateTaskStatus(id, 'done')));
+        const failed = failedIds(taskIds, results); // PR-079
+        if (failed.length > 0) throw new Error(`${failed.length} of ${taskIds.length} status updates returned false`);
         for (const t of completed) void regenerateRecurring(t);
         toast.success(`${taskIds.length} marked done`);
       } catch (error) {

@@ -108,7 +108,8 @@ export function DecisionDetail({
 
   const handleVote = async (choice: Choice) => {
     try {
-      await decisionService.castVote({ decision_id: decision.id, user_id: currentUserId, choice });
+      const vote = await decisionService.castVote({ decision_id: decision.id, user_id: currentUserId, choice });
+      if (!vote) throw new Error('castVote returned null'); // PR-079
       setHasVoted(true);
       toast.success(`Voted: ${choice}`);
       onVoted();
