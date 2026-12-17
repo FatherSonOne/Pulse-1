@@ -1,7 +1,8 @@
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import type { User } from '../types';
-import { ChevronRight, Menu, Search, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Search, Settings as SettingsIcon, X } from 'lucide-react';
+import { useWorkspace } from '../contexts/WorkspaceContext';
 import './Settings.css';
 
 // Sub-components
@@ -101,21 +102,44 @@ const SECTION_KEYWORDS: Record<string, string[]> = {
 };
 
 const Settings: React.FC<SettingsProps> = ({ user, isDarkMode, toggleTheme, initialSection, onClose }) => {
-  const [activeSection, setActiveSection] = useState(initialSection || 'account');
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  // Deep link (?settings=<id>) wins over the default, so a reload lands on the
+  // same section. Read synchronously so the first paint is the right section.
+  const readSectionParam = (): string | null => {
+    try {
+      const p = new URLSearchParams(window.location.search).get('settings');
+      const valid = [...SECTIONS.map((s) => s.id), 'desktop_app', 'ecosystem'];
+      return p && valid.includes(p) ? p : null;
+    } catch {
+      return null;
+    }
+  };
+  const deepLinked = useRef<string | null>(readSectionParam());
+
+  const [activeSection, setActiveSection] = useState(initialSection || deepLinked.current || 'account');
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
+  // Phone is list-first: open on the section list unless a caller or link
+  // asked for a specific section.
+  const [mobileShowIndex, setMobileShowIndex] = useState(!initialSection && !deepLinked.current);
   const [searchQuery, setSearchQuery] = useState('');
+  const searchRef = useRef<HTMLInputElement>(null);
+  const { currentWorkspace } = useWorkspace();
 
   const isElectron = typeof window !== 'undefined' && !!(window as any).electronAPI;
 
   useEffect(() => {
-    const handleResize = () => {
-      setIsMobile(window.innerWidth < 768);
-      if (window.innerWidth >= 768) setIsMobileMenuOpen(false);
-    };
+    const handleResize = () => setIsMobile(window.innerWidth < 768);
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
+
+  // A caller can re-target an already-open Settings (command palette,
+  // notification bell) by changing initialSection.
+  useEffect(() => {
+    if (initialSection) {
+      setActiveSection(initialSection);
+      setMobileShowIndex(false);
+    }
+  }, [initialSection]);
 
   // Cross-section navigation via custom event.  Components inside any
   // settings section can dispatch
@@ -133,11 +157,12 @@ const Settings: React.FC<SettingsProps> = ({ user, isDarkMode, toggleTheme, init
       const focus   = ce.detail?.focus;
       if (!section) return;
       setActiveSection(section);
+      setMobileShowIndex(false);
       if (focus) {
         const params = new URLSearchParams(window.location.search);
         params.set('focus', focus);
         window.history.replaceState(
-          {},
+          window.history.state,
           '',
           `${window.location.pathname}?${params.toString()}`,
         );
@@ -147,15 +172,39 @@ const Settings: React.FC<SettingsProps> = ({ user, isDarkMode, toggleTheme, init
     return () => window.removeEventListener('pulse:settings-navigate', handler);
   }, []);
 
-  // Deep-link support: ?settings=<sectionId>
+  // Keep ?settings=<id> in the URL while Settings is open (replaceState, the
+  // app's convention), and strip it on close so a later reload does not
+  // re-open Settings.
+  const showingMobileIndex = isMobile && mobileShowIndex;
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const sectionParam = params.get('settings');
-    const validIds = [...SECTIONS.map(s => s.id), 'desktop_app', 'ecosystem'];
-    if (sectionParam && validIds.includes(sectionParam)) {
-      setActiveSection(sectionParam);
-    }
+    try {
+      const url = new URL(window.location.href);
+      if (showingMobileIndex) url.searchParams.delete('settings');
+      else url.searchParams.set('settings', activeSection);
+      window.history.replaceState(window.history.state, '', url.toString());
+    } catch { /* noop */ }
+  }, [activeSection, showingMobileIndex]);
+  useEffect(() => () => {
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('settings');
+      window.history.replaceState(window.history.state, '', url.toString());
+    } catch { /* noop */ }
   }, []);
+
+  // "/" focuses settings search (the keycap was shown but not wired).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.closest('input, textarea, select, [contenteditable="true"]'))) return;
+      e.preventDefault();
+      if (isMobile) setMobileShowIndex(true);
+      requestAnimationFrame(() => searchRef.current?.focus());
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isMobile]);
 
   const desktopAppItem: SectionItem = { id: 'desktop_app', icon: 'fa-desktop', label: 'Desktop App' };
 
@@ -175,30 +224,87 @@ const Settings: React.FC<SettingsProps> = ({ user, isDarkMode, toggleTheme, init
     return s.label.toLowerCase().includes(q) || (SECTION_KEYWORDS[s.id] || []).some((kw) => kw.includes(q));
   });
 
-  const renderNavButton = (section: SectionItem) => (
-    <button
-      key={section.id}
-      tabIndex={0}
-      onClick={() => {
-        setActiveSection(section.id);
-        setSearchQuery('');
-        setIsMobileMenuOpen(false);
-      }}
-      onKeyDown={(e) => {
-        if (e.key === 'ArrowDown') { e.preventDefault(); (e.currentTarget.nextElementSibling as HTMLElement)?.focus(); }
-        if (e.key === 'ArrowUp') { e.preventDefault(); (e.currentTarget.previousElementSibling as HTMLElement)?.focus(); }
-        if (e.key === 'Escape') { onClose?.(); }
-      }}
-      className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg transition-colors duration-200 ${
-        activeSection === section.id
-          ? 'bg-(--pulse-rose-soft) text-(--pulse-rose-text) font-semibold'
-          : 'text-(--pulse-ink-2) hover:text-(--pulse-ink) hover:bg-(--pulse-surface-raised)'
-      }`}
-    >
-      <i className={`fa-solid ${section.icon} w-5 text-center text-xs`}></i>
-      <span className="text-sm">{section.label}</span>
-      {activeSection === section.id && <ChevronRight className="ml-auto text-xs opacity-50" />}
-    </button>
+  const activeItem = allSections.find((s) => s.id === activeSection);
+  const activeGroup = groupedSections.find((g) => g.items.some((i) => i.id === activeSection));
+
+  const openSection = useCallback((id: string) => {
+    setActiveSection(id);
+    setSearchQuery('');
+    setMobileShowIndex(false);
+  }, []);
+
+  const renderNavButton = (section: SectionItem) => {
+    const active = activeSection === section.id && !(isMobile && mobileShowIndex);
+    return (
+      <button
+        key={section.id}
+        type="button"
+        tabIndex={0}
+        aria-current={active ? 'page' : undefined}
+        onClick={() => openSection(section.id)}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown') { e.preventDefault(); (e.currentTarget.nextElementSibling as HTMLElement)?.focus(); }
+          if (e.key === 'ArrowUp') { e.preventDefault(); (e.currentTarget.previousElementSibling as HTMLElement)?.focus(); }
+          if (e.key === 'Escape') { onClose?.(); }
+        }}
+        className={`set-ix ${active ? 'is-on' : ''}`}
+      >
+        <i className={`fa-solid ${section.icon} set-ix-icon`} aria-hidden="true"></i>
+        <span className="set-ix-label">{section.label}</span>
+        {isMobile && <ChevronRight className="set-ix-chev" aria-hidden="true" />}
+      </button>
+    );
+  };
+
+  const searchField = (
+    <div className="set-search">
+      <Search className="set-search-icon" aria-hidden="true" />
+      <input
+        ref={searchRef}
+        type="text"
+        value={searchQuery}
+        onChange={(e) => setSearchQuery(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') { setSearchQuery(''); (e.currentTarget as HTMLInputElement).blur(); }
+          if (e.key === 'Enter' && filteredSections && filteredSections.length > 0) openSection(filteredSections[0].id);
+        }}
+        placeholder="Search settings"
+        aria-label="Search settings"
+      />
+      {searchQuery ? (
+        <button type="button" onClick={() => setSearchQuery('')} className="set-search-clear" aria-label="Clear search">
+          <X aria-hidden="true" />
+        </button>
+      ) : (
+        <kbd aria-hidden="true" className="set-kbd hidden md:inline-flex">/</kbd>
+      )}
+    </div>
+  );
+
+  const index = (
+    <nav className="set-index" aria-label="Settings sections">
+      {filteredSections === null ? (
+        groupedSections.map((group) => (
+          <div key={group.label} className="set-index-group">
+            <div className="set-mono-label set-index-head">{group.label}</div>
+            <div className={isMobile ? 'set-index-card' : 'set-index-list'}>
+              {group.items.map(renderNavButton)}
+            </div>
+          </div>
+        ))
+      ) : filteredSections.length === 0 ? (
+        <div className="set-index-empty">
+          No settings matching <em>"{searchQuery}"</em>
+        </div>
+      ) : (
+        <div className="set-index-group">
+          <div className="set-mono-label set-index-head">{filteredSections.length} {filteredSections.length === 1 ? 'match' : 'matches'}</div>
+          <div className={isMobile ? 'set-index-card' : 'set-index-list'}>
+            {filteredSections.map(renderNavButton)}
+          </div>
+        </div>
+      )}
+    </nav>
   );
 
   const renderContent = () => {
@@ -224,135 +330,71 @@ const Settings: React.FC<SettingsProps> = ({ user, isDarkMode, toggleTheme, init
     }
   };
 
-  // Mobile Header
-  const MobileHeader = () => (
-    <div className="md:hidden flex items-center justify-between p-4 bg-(--pulse-canvas) border-b border-(--pulse-border)">
-      {!isMobileMenuOpen && (
-        <button
-          onClick={() => setIsMobileMenuOpen(true)}
-          className="flex items-center gap-2 text-(--pulse-ink-2) hover:text-(--pulse-ink) transition"
-          aria-label="Open settings menu"
-        >
-          <Menu className="text-lg" />
-          <span className="font-semibold">
-            {SECTIONS.find(s => s.id === activeSection)?.label || 'Settings'}
-          </span>
-        </button>
-      )}
-      <button
-        onClick={onClose}
-        className="ml-auto w-10 h-10 rounded-lg bg-(--pulse-surface) flex items-center justify-center text-(--pulse-ink-2) hover:bg-(--pulse-surface-raised) transition"
-        aria-label="Close settings"
-      >
-        <X className="text-lg" />
-      </button>
-    </div>
+  const closeButton = (
+    <button type="button" onClick={onClose} className="set-ib" aria-label="Close settings" title="Close (Esc)">
+      <X aria-hidden="true" />
+    </button>
   );
 
+  const subtitle = [
+    `${allSections.length} sections`,
+    currentWorkspace?.name,
+  ].filter(Boolean).join(' · ');
+
+  // ── Phone: list first, section second ──
+  if (isMobile) {
+    if (mobileShowIndex) {
+      return (
+        <div data-settings className="set-root">
+          <header className="set-mh">
+            <span className="set-badge" aria-hidden="true"><SettingsIcon /></span>
+            <div className="set-mh-title">
+              <h1>Settings</h1>
+              <div className="set-mono-label">{subtitle}</div>
+            </div>
+            {closeButton}
+          </header>
+          <div className="set-mobile-search">{searchField}</div>
+          <div className="set-scroll set-mobile-index">{index}</div>
+        </div>
+      );
+    }
+    return (
+      <div data-settings className="set-root">
+        <header className="set-mh">
+          <button type="button" onClick={() => setMobileShowIndex(true)} className="set-ib" aria-label="All settings">
+            <ChevronLeft aria-hidden="true" />
+          </button>
+          <div className="set-mh-title">
+            <h1>Settings</h1>
+            <div className="set-mono-label">{[activeGroup?.label, activeItem?.label].filter(Boolean).join(' · ')}</div>
+          </div>
+          {closeButton}
+        </header>
+        <div className="set-scroll set-content set-content-mobile">
+          <div className="set-content-inner">{renderContent()}</div>
+        </div>
+      </div>
+    );
+  }
+
+  // ── Desktop / tablet: masthead, index, one column ──
   return (
-    <div data-settings className="h-full bg-(--pulse-canvas) flex flex-col">
-      <MobileHeader />
-
-      <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
-
-        {isMobileMenuOpen && (
-          <div
-            className="fixed inset-0 bg-zinc-950/70 backdrop-blur-xs z-40 md:hidden"
-            onClick={() => setIsMobileMenuOpen(false)}
-            aria-hidden="true"
-          />
-        )}
-
-        {/* Settings Sidebar */}
-        <div className={`
-          fixed md:relative z-50 md:z-auto
-          w-full md:w-64 h-full
-          bg-(--pulse-canvas)
-          border-r border-(--pulse-border)
-          p-4 flex flex-col
-          transform transition-transform duration-300 ease-out
-          ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}
-          shadow-2xl md:shadow-none
-        `}>
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-semibold tracking-tight text-(--pulse-ink) px-2">
-              Settings
-            </h2>
-            <button
-              onClick={() => setIsMobileMenuOpen(false)}
-              className="md:hidden w-8 h-8 rounded-lg hover:bg-(--pulse-surface-raised) flex items-center justify-center text-(--pulse-ink-3) transition"
-              aria-label="Close menu"
-            >
-              <X />
-            </button>
-          </div>
-
-          {/* Search bar */}
-          <div className="mb-4 relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-(--pulse-ink-3) pointer-events-none" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search settings"
-              className="w-full pl-8 pr-12 py-2 rounded-lg border border-(--pulse-border) bg-(--pulse-surface) text-sm text-(--pulse-ink) placeholder-(--pulse-ink-3) focus:outline-hidden focus:ring-2 focus:ring-(--pulse-rose)"
-              aria-label="Search settings"
-            />
-            {searchQuery ? (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-(--pulse-ink-3) hover:text-(--pulse-ink)"
-                aria-label="Clear search"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            ) : (
-              <kbd
-                aria-hidden="true"
-                className="hidden md:inline-flex items-center absolute right-2 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded-sm border border-(--pulse-border) text-[10px] text-(--pulse-ink-3) bg-(--pulse-surface)"
-                style={{ fontFamily: 'var(--pulse-font-mono, "JetBrains Mono", "SF Mono", Consolas, monospace)' }}
-              >
-                /
-              </kbd>
-            )}
-          </div>
-
-          <nav className="flex-1 overflow-y-auto -mx-1 px-1">
-            {filteredSections === null ? (
-              <div className="space-y-6">
-                {groupedSections.map((group) => (
-                  <div key={group.label}>
-                    <div
-                      className="px-3 mb-2 text-[10px] font-medium uppercase tracking-[0.14em] text-(--pulse-ink-3)"
-                      style={{ fontFamily: 'var(--pulse-font-mono, "JetBrains Mono", "SF Mono", Consolas, monospace)' }}
-                    >
-                      {group.label}
-                    </div>
-                    <div className="space-y-0.5">
-                      {group.items.map(renderNavButton)}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : filteredSections.length === 0 ? (
-              <div className="px-3 py-6 text-center text-sm text-(--pulse-ink-3)">
-                No settings matching <em>"{searchQuery}"</em>
-              </div>
-            ) : (
-              <div className="space-y-0.5">
-                {filteredSections.map(renderNavButton)}
-              </div>
-            )}
-          </nav>
+    <div data-settings className="set-root">
+      <header className="set-mh">
+        <span className="set-badge" aria-hidden="true"><SettingsIcon /></span>
+        <div className="set-mh-title">
+          <h1>Settings</h1>
+          <div className="set-mono-label">{subtitle}</div>
         </div>
-
-        {/* Main Settings Content */}
-        <div className="flex-1 overflow-y-auto p-4 md:p-8 relative bg-(--pulse-canvas)">
-          <div className="max-w-2xl mx-auto">
-            {renderContent()}
-          </div>
-        </div>
+        <div className="set-mh-search">{searchField}</div>
+        {closeButton}
+      </header>
+      <div className="set-body">
+        <aside className="set-scroll set-index-pane">{index}</aside>
+        <main className="set-scroll set-content">
+          <div className="set-content-inner">{renderContent()}</div>
+        </main>
       </div>
     </div>
   );
