@@ -26,6 +26,7 @@ describe('PR-050 contacts bulk delete undo', () => {
   });
 
   it('has a success message', () => {
-    expect(en.contacts.bulkToolbar.success_deleted).toMatch(/\{\{count\}\}/);
+    expect(en.contacts.bulkToolbar.success_deleted_one).toBe('Deleted 1 contact.');
+    expect(en.contacts.bulkToolbar.success_deleted_other).toMatch(/\{\{count\}\}/);
   });
 });
