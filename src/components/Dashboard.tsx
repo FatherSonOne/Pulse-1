@@ -36,6 +36,7 @@ import { AttentionDashboard } from './attention';
 import { attentionService } from '../services/attentionService';
 import { emailSyncService } from '../services/emailSyncService';
 import { isOverlayOpen } from '../lib/overlayStack';
+import { resetInventedGoalSeed } from './dashboardGoalSeeds';
 
 import { Archive, ArrowRight, BookUser, Calendar, Check, CheckCircle2, CheckSquare, ChevronRight, Copy, Heart, List, Loader2, Mail, MessageSquare, MessagesSquare, Mic, Search, Send, Target, TrendingUp, UserCheck, UserPlus, Users, X } from 'lucide-react';
 
@@ -584,6 +585,9 @@ const Dashboard: React.FC<DashboardProps> = ({ user, setView, openSettings }) =>
             color: goal.color || 'rose',
           };
           
+          // PR-047: goals saved before the fix still carry the invented seed
+          // progress; reset those (and only an untouched seed value) to 0.
+          Object.assign(validatedGoal, resetInventedGoalSeed(validatedGoal));
           // Update progress for goals that track real data
           if (validatedGoal.id === 'g1' && validatedGoal.title === 'Weekly Tasks') {
             validatedGoal.progress = completedTasks;
@@ -615,24 +619,28 @@ const Dashboard: React.FC<DashboardProps> = ({ user, setView, openSettings }) =>
           const totalTasks = tasksData.length || 10;
           const meetingCount = eventsData.filter(e => e.type === 'meet').length;
           
+          // PR-047: only Weekly Tasks (g1) and Meetings Limit (g9) have a data
+          // source. Every other goal starts at 0; they used to ship invented
+          // numbers (22 focus hours, 150 messages, 85% reply rate) that showed
+          // up as the user's own once enabled.
           const defaultGoals: GoalProgress[] = [
             // Productivity Goals
             { id: 'g1', title: 'Weekly Tasks', progress: completedTasks, target: totalTasks, unit: 'tasks', trend: completedTasks >= totalTasks * 0.7 ? 'up' : 'stable', icon: 'fa-list-check', category: 'productivity', color: 'blue', enabled: false },
-            { id: 'g2', title: 'Focus Hours', progress: 22, target: 30, unit: 'hours', trend: 'stable', icon: 'fa-brain', category: 'productivity', color: 'purple', enabled: false },
-            { id: 'g3', title: 'Deep Work Sessions', progress: 3, target: 5, unit: 'sessions', trend: 'up', icon: 'fa-moon', category: 'productivity', color: 'indigo', enabled: false },
-            { id: 'g4', title: 'Tasks Completed Early', progress: 5, target: 10, unit: 'tasks', trend: 'up', icon: 'fa-hourglass-end', category: 'productivity', color: 'emerald', enabled: false },
+            { id: 'g2', title: 'Focus Hours', progress: 0, target: 30, unit: 'hours', trend: 'stable', icon: 'fa-brain', category: 'productivity', color: 'purple', enabled: false },
+            { id: 'g3', title: 'Deep Work Sessions', progress: 0, target: 5, unit: 'sessions', trend: 'stable', icon: 'fa-moon', category: 'productivity', color: 'indigo', enabled: false },
+            { id: 'g4', title: 'Tasks Completed Early', progress: 0, target: 10, unit: 'tasks', trend: 'stable', icon: 'fa-hourglass-end', category: 'productivity', color: 'emerald', enabled: false },
             
             // Communication Goals
-            { id: 'g5', title: 'Response Time', progress: 12, target: 15, unit: 'min avg', trend: 'down', icon: 'fa-clock', category: 'communication', color: 'rose', enabled: false },
-            { id: 'g6', title: 'Messages Sent', progress: 150, target: 200, unit: 'messages', trend: 'up', icon: 'fa-message', category: 'communication', color: 'cyan', enabled: false },
-            { id: 'g7', title: 'Team Check-ins', progress: 4, target: 5, unit: 'check-ins', trend: 'stable', icon: 'fa-handshake', category: 'communication', color: 'teal', enabled: false },
-            { id: 'g8', title: 'Reply Rate', progress: 85, target: 90, unit: '%', trend: 'up', icon: 'fa-reply', category: 'communication', color: 'amber', enabled: false },
+            { id: 'g5', title: 'Response Time', progress: 0, target: 15, unit: 'min avg', trend: 'stable', icon: 'fa-clock', category: 'communication', color: 'rose', enabled: false },
+            { id: 'g6', title: 'Messages Sent', progress: 0, target: 200, unit: 'messages', trend: 'stable', icon: 'fa-message', category: 'communication', color: 'cyan', enabled: false },
+            { id: 'g7', title: 'Team Check-ins', progress: 0, target: 5, unit: 'check-ins', trend: 'stable', icon: 'fa-handshake', category: 'communication', color: 'teal', enabled: false },
+            { id: 'g8', title: 'Reply Rate', progress: 0, target: 90, unit: '%', trend: 'stable', icon: 'fa-reply', category: 'communication', color: 'amber', enabled: false },
             
             // Wellness Goals
             { id: 'g9', title: 'Meetings Limit', progress: meetingCount, target: 10, unit: 'per week', trend: meetingCount <= 10 ? 'up' : 'down', icon: 'fa-calendar-days', category: 'wellness', color: 'red', enabled: false },
-            { id: 'g10', title: 'Meeting-Free Days', progress: 2, target: 3, unit: 'days', trend: 'stable', icon: 'fa-calendar-xmark', category: 'wellness', color: 'orange', enabled: false },
-            { id: 'g11', title: 'Break Reminders', progress: 5, target: 7, unit: 'reminders', trend: 'up', icon: 'fa-mug-saucer', category: 'wellness', color: 'lime', enabled: false },
-            { id: 'g12', title: 'End of Day Review', progress: 4, target: 5, unit: 'reviews', trend: 'up', icon: 'fa-clipboard-check', category: 'wellness', color: 'pink', enabled: false },
+            { id: 'g10', title: 'Meeting-Free Days', progress: 0, target: 3, unit: 'days', trend: 'stable', icon: 'fa-calendar-xmark', category: 'wellness', color: 'orange', enabled: false },
+            { id: 'g11', title: 'Break Reminders', progress: 0, target: 7, unit: 'reminders', trend: 'stable', icon: 'fa-mug-saucer', category: 'wellness', color: 'lime', enabled: false },
+            { id: 'g12', title: 'End of Day Review', progress: 0, target: 5, unit: 'reviews', trend: 'stable', icon: 'fa-clipboard-check', category: 'wellness', color: 'pink', enabled: false },
           ];
           
           setGoals(defaultGoals);
