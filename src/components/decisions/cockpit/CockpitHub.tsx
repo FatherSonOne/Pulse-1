@@ -15,7 +15,7 @@
  *
  * Props match DecisionTaskHub so App.tsx can swap the two on the flag.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Plus, Zap, Download, RotateCw } from 'lucide-react';
 import { User } from '../../../types';
@@ -34,6 +34,8 @@ import { ExtendDeadlineDialog } from '../ExtendDeadlineDialog';
 import { DecisionDecomposer } from '../DecisionDecomposer';
 import { CreateOverlay, type CreateMode } from './create/CreateOverlay';
 import { taskSourceTarget } from './taskSource';
+import { pulseToast } from '../../toast';
+import { BULK_DELETE_UNDO_MS, restoreInOrder, failedIds } from './deferredBulkDelete';
 import type { FrameId } from '../wizard/types';
 import { AlertsPanel } from '../AlertsPanel';
 import { ConversationalAssistant } from '../ConversationalAssistant';
@@ -509,21 +511,71 @@ export function CockpitHub({ user, workspaceId }: CockpitHubProps) {
     [tasks, regenerateRecurring, loadTasks]
   );
 
+  // PR-049: bulk delete is deferred behind an Undo toast. The tasks leave the
+  // list at once; the delete runs after BULK_DELETE_UNDO_MS unless Undo is
+  // pressed. A newer bulk delete, or leaving the cockpit, commits the pending
+  // one immediately so nothing the user meant to delete is silently kept.
+  const pendingBulkDeleteRef = useRef<{ timer: number; toastId: string; commit: () => void } | null>(null);
+
+  const flushPendingBulkDelete = useCallback(() => {
+    const pending = pendingBulkDeleteRef.current;
+    if (!pending) return;
+    pendingBulkDeleteRef.current = null;
+    window.clearTimeout(pending.timer);
+    toast.dismiss(pending.toastId);
+    pending.commit();
+  }, []);
+
+  useEffect(() => () => flushPendingBulkDelete(), [flushPendingBulkDelete]);
+
   const handleBulkDelete = useCallback(
-    async (taskIds: string[]) => {
+    (taskIds: string[]) => {
       if (taskIds.length === 0) return;
+      flushPendingBulkDelete();
       const idSet = new Set(taskIds);
+      const order = tasks.map((t) => t.id);
+      const removed = tasks.filter((t) => idSet.has(t.id));
       setTasks((prev) => prev.filter((t) => !idSet.has(t.id)));
-      try {
-        await Promise.all(taskIds.map((id) => taskService.deleteTask(id)));
-        toast.success(`${taskIds.length} deleted`);
-      } catch (error) {
-        console.error('Bulk delete failed:', error);
-        toast.error('Could not delete some tasks');
-        loadTasks();
-      }
+
+      const commit = () => {
+        void (async () => {
+          try {
+            const results = await Promise.all(taskIds.map((id) => taskService.deleteTask(id)));
+            const failed = failedIds(taskIds, results);
+            if (failed.length > 0) {
+              toast.error(`Could not delete ${failed.length} of ${taskIds.length} tasks`);
+              loadTasks();
+            }
+          } catch (error) {
+            console.error('Bulk delete failed:', error);
+            toast.error('Could not delete some tasks');
+            loadTasks();
+          }
+        })();
+      };
+
+      const toastId = pulseToast({
+        kind: 'neutral',
+        message: `${taskIds.length} ${taskIds.length === 1 ? 'task' : 'tasks'} deleted`,
+        duration: BULK_DELETE_UNDO_MS,
+        undo: {
+          onUndo: () => {
+            const pending = pendingBulkDeleteRef.current;
+            if (!pending || pending.toastId !== toastId) return;
+            window.clearTimeout(pending.timer);
+            pendingBulkDeleteRef.current = null;
+            setTasks((prev) => restoreInOrder(prev, removed, order));
+          },
+        },
+      });
+      const timer = window.setTimeout(() => {
+        if (pendingBulkDeleteRef.current?.toastId !== toastId) return;
+        pendingBulkDeleteRef.current = null;
+        commit();
+      }, BULK_DELETE_UNDO_MS);
+      pendingBulkDeleteRef.current = { timer, toastId, commit };
     },
-    [loadTasks]
+    [tasks, loadTasks, flushPendingBulkDelete]
   );
 
   const taskActions: TaskActions = useMemo(
