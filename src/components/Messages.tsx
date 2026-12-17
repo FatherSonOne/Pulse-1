@@ -2758,34 +2758,49 @@ const Messages: React.FC<MessagesProps> = ({ apiKey, contacts, initialContactId,
   };
 
   // --- Inline Task Logic ---
+  // PR-026: the legacy thread hover "Create Task" used to build a local Task
+  // object, stamp relatedTaskId and show "Task Created" without saving
+  // anything. It now persists through taskService.createTask (the same store
+  // as handleCreateTaskFromMessage) and only marks the message on success.
   const handleExtractTask = async (msg: Message) => {
-      setCreatingTaskForMsgId(msg.id);
-      const contactNames = contacts.map(c => c.name);
-      const taskData = await extractTaskFromMessage(msg.text, contactNames);
-      
-      if (taskData) {
-          // Find contact ID for assignee
-          const assignee = contacts.find(c => c.name === taskData.assigneeName);
-          const newTask: Task = {
-              id: `task-${Date.now()}`,
-              title: taskData.title || 'New Task',
-              dueDate: taskData.dueDate,
-              assigneeId: assignee?.id,
-              originMessageId: msg.id,
-              completed: false,
-              listId: 'work'
-          };
-          
-          // Link task to message (in a real app, you'd add to Tasks list too)
-          setThreads(prev => prev.map(t => {
-              if (t.id !== activeThreadId) return t;
-              return {
-                  ...t,
-                  messages: t.messages.map(m => m.id === msg.id ? { ...m, relatedTaskId: newTask.title } : m)
-              };
-          }));
+      if (!currentWorkspace) {
+        setPulseEditToast('Pick a workspace before creating tasks');
+        return;
       }
-      setCreatingTaskForMsgId(null);
+      setCreatingTaskForMsgId(msg.id);
+      try {
+        const contactNames = contacts.map(c => c.name);
+        const taskData = await extractTaskFromMessage(msg.text, contactNames);
+        const title = (taskData?.title || msg.text || '').trim().replace(/\s+/g, ' ').slice(0, 120);
+        if (!title) return;
+        // assignee_id holds a Pulse user id, so only a Pulse-user contact can be assigned.
+        const assignee = taskData?.assigneeName ? contacts.find(c => c.name === taskData.assigneeName) : undefined;
+        const due = taskData?.dueDate instanceof Date && !Number.isNaN(taskData.dueDate.getTime()) ? taskData.dueDate : undefined;
+        const created = await taskService.createTask({
+          workspace_id: currentWorkspace.id,
+          origin_message_id: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(msg.id) ? msg.id : undefined,
+          title,
+          deadline: due?.toISOString(),
+          assignee_id: assignee?.pulseUserId,
+          created_by: currentUser?.id,
+          priority: 'medium',
+          status: 'todo',
+          metadata: { source: 'messages', legacy_thread_id: activeThreadId || undefined },
+        });
+        if (!created) {
+          setPulseEditToast('Couldn\u2019t create the task. Try again.');
+          return;
+        }
+        setThreads(prev => prev.map(t => {
+            if (t.id !== activeThreadId) return t;
+            return {
+                ...t,
+                messages: t.messages.map(m => m.id === msg.id ? { ...m, relatedTaskId: created.title } : m)
+            };
+        }));
+      } finally {
+        setCreatingTaskForMsgId(null);
+      }
   };
 
   // W8: wire the rich-card "add-to-calendar" action to a real calendar event
