@@ -229,7 +229,7 @@ export const DeveloperSettings: React.FC = () => {
                   onClick={() => {
                     void handleSaveVendorKey('assemblyai', assemblyApiKey, () => setAssemblyApiKey(''), setAssemblyKeySaved);
                   }}
-                  className="px-4 py-2.5 bg-rose-500 hover:bg-rose-600 text-white rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
+                  className="set-save px-4 py-2.5 bg-rose-500 hover:bg-rose-600 text-white rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
                 >
                   {assemblyKeySaved ? <><Check /> Saved!</> : <><Save /> Save</>}
                 </button>
@@ -276,7 +276,7 @@ export const DeveloperSettings: React.FC = () => {
                   onClick={() => {
                     void handleSaveVendorKey('elevenlabs', elevenLabsApiKey, () => setElevenLabsApiKey(''), setElevenLabsKeySaved);
                   }}
-                  className="px-4 py-2.5 bg-rose-500 hover:bg-rose-600 text-white rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
+                  className="set-save px-4 py-2.5 bg-rose-500 hover:bg-rose-600 text-white rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
                 >
                   {elevenLabsKeySaved ? <><Check /> Saved!</> : <><Save /> Save</>}
                 </button>
@@ -325,7 +325,7 @@ export const DeveloperSettings: React.FC = () => {
                     setMapboxKeySaved(true);
                     setTimeout(() => setMapboxKeySaved(false), 3000);
                   }}
-                  className="px-4 py-2.5 bg-rose-500 hover:bg-rose-600 text-white rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
+                  className="set-save px-4 py-2.5 bg-rose-500 hover:bg-rose-600 text-white rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
                 >
                   {mapboxKeySaved ? <><Check /> Saved!</> : <><Save /> Save</>}
                 </button>
