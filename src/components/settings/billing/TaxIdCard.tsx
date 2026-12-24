@@ -154,7 +154,8 @@ export const TaxIdCard: React.FC = () => {
           type="button"
           onClick={handleSave}
           disabled={isSaving || !dirty}
-          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-rose-500 hover:bg-rose-600 rounded-lg transition disabled:opacity-40 disabled:cursor-not-allowed"
+          data-dirty={dirty}
+          className="set-save inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-rose-500 hover:bg-rose-600 rounded-lg transition disabled:opacity-40 disabled:cursor-not-allowed"
         >
           {isSaving && <Loader2 className="w-4 h-4 animate-spin" />}
           {isSaving ? 'Saving...' : 'Save Tax ID'}

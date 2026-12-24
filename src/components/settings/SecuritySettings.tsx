@@ -237,7 +237,8 @@ export const SecuritySettings: React.FC = () => {
             type="button"
             onClick={handleSavePolicy}
             disabled={isSavingPolicy || !policyDirty}
-            className="px-4 py-2 text-sm font-semibold text-white bg-rose-500 hover:bg-rose-600 rounded-lg transition disabled:opacity-40 disabled:cursor-not-allowed"
+            data-dirty={policyDirty}
+            className="set-save px-4 py-2 text-sm font-semibold text-white bg-rose-500 hover:bg-rose-600 rounded-lg transition disabled:opacity-40 disabled:cursor-not-allowed"
           >
             {isSavingPolicy ? 'Saving...' : 'Save Policy'}
           </button>
@@ -278,7 +279,8 @@ export const SecuritySettings: React.FC = () => {
             type="button"
             onClick={handleSaveAllowlist}
             disabled={isSavingAllowlist || !allowlistDirty}
-            className="px-4 py-2 text-sm font-semibold text-white bg-rose-500 hover:bg-rose-600 rounded-lg transition disabled:opacity-40 disabled:cursor-not-allowed"
+            data-dirty={allowlistDirty}
+            className="set-save px-4 py-2 text-sm font-semibold text-white bg-rose-500 hover:bg-rose-600 rounded-lg transition disabled:opacity-40 disabled:cursor-not-allowed"
           >
             {isSavingAllowlist ? 'Saving...' : 'Save Allowlist'}
           </button>

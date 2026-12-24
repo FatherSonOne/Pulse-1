@@ -744,7 +744,8 @@
 /* Integration cards become ruled rows that open in place */
 .set-ledger .integration-card { background: transparent; border: 0; border-bottom: 1px solid var(--pulse-border) !important; border-radius: 0; padding: 14px 0; box-shadow: none; overflow: visible; }
 .set-ledger .integration-card:hover { background: transparent; transform: none; box-shadow: none; }
-.set-ledger .integration-card .integration-header { padding: 0; margin-bottom: 0; }
+.set-ledger .integration-card .integration-header { padding: 0; margin-bottom: 14px; }
+.set-ledger .collapsible-integration .integration-header { margin-bottom: 0; }
 .set-ledger .integration-card.is-open .integration-header { margin-bottom: 14px; }
 .set-ledger > .space-y-8 > .integration-card + .integration-card { margin-top: -28px; }
 .set-ledger .integration-card .integration-icon { width: 32px; height: 32px; border-radius: 8px; }
@@ -756,3 +757,10 @@
 .set-ledger .set-eco-hero > .set-monolabel { display: block; padding-bottom: 7px; border-bottom: 1px solid var(--pulse-border-strong); font-family: var(--pulse-font-mono, "JetBrains Mono", monospace); font-size: 10.5px; font-weight: 600; letter-spacing: 0.1em; color: var(--pulse-ink-2); }
 .set-ledger .set-eco-app { border-radius: 10px; }
 .set-ledger .set-eco-app.is-self { background: var(--pulse-surface-raised); border-color: var(--pulse-border-strong); }
+
+/* ── Ledger PR 4 (Trust + Admin) ── */
+/* Rose icon tiles set inline (Developer Tools) go neutral in the ruled list */
+.set-ledger .integration-card .integration-icon[style*="--pulse-rose"] { background: var(--pulse-surface-raised) !important; color: var(--pulse-ink-2) !important; }
+/* Secondary launch buttons inside ruled rows read as outline, leaving one primary */
+.set-ledger .integration-card .nothing-btn-primary { background: transparent; color: var(--pulse-ink); border: 1px solid var(--pulse-border-strong); box-shadow: none; }
+.set-ledger .integration-card .nothing-btn-primary:hover { background: var(--pulse-surface-raised); }
