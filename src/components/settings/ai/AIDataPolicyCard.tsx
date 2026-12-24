@@ -195,7 +195,8 @@ export const AIDataPolicyCard: React.FC = () => {
               type="button"
               onClick={handleSaveOrg}
               disabled={isSavingOrg || !orgDirty}
-              className="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-semibold text-white bg-rose-500 hover:bg-rose-600 rounded-lg transition disabled:opacity-40 disabled:cursor-not-allowed"
+              data-dirty={orgDirty}
+              className="set-save inline-flex items-center gap-2 px-3 py-1.5 text-xs font-semibold text-white bg-rose-500 hover:bg-rose-600 rounded-lg transition disabled:opacity-40 disabled:cursor-not-allowed"
             >
               {isSavingOrg && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               {isSavingOrg ? 'Saving...' : 'Save org policy'}
