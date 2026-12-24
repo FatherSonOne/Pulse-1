@@ -2,6 +2,7 @@ import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { KnowledgeDoc } from '../../../services/ragService';
 import { processWithModel } from '../../../services/geminiService';
 import { generateSpeech, getVoices } from '../../../services/elevenLabsService';
+import { useVendorKeyStatus } from '../../../hooks/useVendorKeyStatus';
 import { ProvenanceTag } from '../ProvenanceTag';
 import toast from 'react-hot-toast';
 
@@ -31,7 +32,6 @@ interface PodcastGeneratorProps {
   documents: KnowledgeDoc[];
   activeContextIds: Set<string>;
   apiKey: string;
-  elevenLabsApiKey?: string;
   onClose: () => void;
 }
 
@@ -60,7 +60,6 @@ export const PodcastGenerator: React.FC<PodcastGeneratorProps> = ({
   documents,
   activeContextIds,
   apiKey,
-  elevenLabsApiKey,
   onClose
 }) => {
   const [isGeneratingScript, setIsGeneratingScript] = useState(false);
@@ -72,11 +71,13 @@ export const PodcastGenerator: React.FC<PodcastGeneratorProps> = ({
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentLineIndex, setCurrentLineIndex] = useState(0);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
-  const [useElevenLabs, setUseElevenLabs] = useState(!!elevenLabsApiKey);
+  const [useElevenLabs, setUseElevenLabs] = useState(false);
   const [availableVoices, setAvailableVoices] = useState<any[]>([]);
   const [host1Voice, setHost1Voice] = useState('');
   const [host2Voice, setHost2Voice] = useState('');
-  const [elApiKey, setElApiKey] = useState(elevenLabsApiKey || '');
+  // PR-155: the ElevenLabs key is held server-side (vendor-proxy); the browser
+  // only learns whether one is available.
+  const { elevenlabs: elReady } = useVendorKeyStatus();
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const speechSynthRef = useRef<SpeechSynthesisUtterance | null>(null);
@@ -89,8 +90,8 @@ export const PodcastGenerator: React.FC<PodcastGeneratorProps> = ({
 
   // Load ElevenLabs voices if API key is provided
   useEffect(() => {
-    if (elApiKey && useElevenLabs) {
-      getVoices(elApiKey).then(voices => {
+    if (elReady && useElevenLabs) {
+      getVoices().then(voices => {
         if (voices && voices.length > 0) {
           setAvailableVoices(voices);
           // Default to first two distinct voices
@@ -110,7 +111,7 @@ export const PodcastGenerator: React.FC<PodcastGeneratorProps> = ({
         }
       }).catch(console.error);
     }
-  }, [elApiKey, useElevenLabs]);
+  }, [elReady, useElevenLabs]);
 
   const generateScript = useCallback(async () => {
     if (docsToUse.length === 0) {
@@ -216,7 +217,7 @@ REQUIREMENTS:
   }, [docsToUse, apiKey]);
 
   const generateAudioWithElevenLabs = useCallback(async () => {
-    if (!script || !elApiKey) return;
+    if (!script || !elReady) return;
 
     setIsGeneratingAudio(true);
     setAudioProgress(0);
@@ -230,7 +231,7 @@ REQUIREMENTS:
         const voiceId = line.speaker === 'host1' ? host1Voice : host2Voice;
 
         try {
-          const audioUrl = await generateSpeech(elApiKey, line.text, voiceId);
+          const audioUrl = await generateSpeech(line.text, voiceId);
           segments.push({
             line,
             audioUrl,
@@ -252,7 +253,7 @@ REQUIREMENTS:
     } finally {
       setIsGeneratingAudio(false);
     }
-  }, [script, elApiKey, host1Voice, host2Voice]);
+  }, [script, elReady, host1Voice, host2Voice]);
 
   const playWithWebSpeech = useCallback(async () => {
     if (!script) return;
@@ -432,14 +433,11 @@ REQUIREMENTS:
       </div>
       {useElevenLabs && (
         <div className="space-y-3">
-          <input
-            type="password"
-            value={elApiKey}
-            onChange={(e) => setElApiKey(e.target.value)}
-            placeholder="ElevenLabs API Key"
-            className="text-sm w-full px-3 py-2 rounded-lg focus:outline-hidden"
-            style={fieldStyle}
-          />
+          {!elReady && (
+            <p className="text-sm" style={{ color: 'var(--pulse-ink-3)' }}>
+              No ElevenLabs key is set up. An admin can add one in Settings &gt; Developer Tools.
+            </p>
+          )}
           {availableVoices.length > 0 && (
             <div className="grid grid-cols-2 gap-2">
               <div>
@@ -565,7 +563,7 @@ REQUIREMENTS:
               {voiceOptions}
 
               {/* Audio Generation (for ElevenLabs) */}
-              {useElevenLabs && elApiKey && audioSegments.length === 0 && (
+              {useElevenLabs && elReady && audioSegments.length === 0 && (
                 <div className="p-4 mb-4 text-center rounded-lg" style={{ background: 'var(--pulse-surface-raised)', border: '1px solid var(--pulse-border)' }}>
                   {isGeneratingAudio ? (
                     <div>

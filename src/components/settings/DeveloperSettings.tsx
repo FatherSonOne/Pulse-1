@@ -6,6 +6,13 @@ import { settingsService } from '../../services/settingsService';
 import { supabase } from '../../services/supabase';
 import { seedSampleDataService } from '../../services/seedSampleDataService';
 import { useWorkspace } from '../../contexts/WorkspaceContext';
+import {
+  deleteVendorKey,
+  listSavedVendorKeys,
+  migrateLegacyVendorKeys,
+  saveVendorKey,
+  type VendorId,
+} from '../../services/vendorProxy';
 import { WebhooksCard } from './developer/WebhooksCard';
 import { Book, Bot, Check, Code, Database, Key, Loader2, Palette, Save, Server, Mic, Map, Trash2 } from 'lucide-react';
 
@@ -111,11 +118,54 @@ export const DeveloperSettings: React.FC = () => {
 
   // Non-AI API key state — AI providers (Gemini/Claude/OpenAI) are platform-managed
   // via the ai-router edge function and no longer require user-supplied keys.
-  const [assemblyApiKey, setAssemblyApiKey] = useState(() => localStorage.getItem('assemblyai_api_key') || '');
+  // PR-155: AssemblyAI / ElevenLabs keys are saved server-side (Vault) and
+  // never read back into the browser. The inputs start empty; a saved key
+  // shows only as its hint.
+  const [vendorHints, setVendorHints] = useState<Partial<Record<VendorId, string>>>({});
+  const refreshVendorHints = useCallback(async () => {
+    const saved = await listSavedVendorKeys();
+    setVendorHints(Object.fromEntries(saved.map((k) => [k.vendor, k.key_hint])));
+  }, []);
+  useEffect(() => {
+    migrateLegacyVendorKeys()
+      .catch(() => [])
+      .finally(() => { void refreshVendorHints(); });
+  }, [refreshVendorHints]);
+  const handleSaveVendorKey = useCallback(
+    async (vendor: VendorId, value: string, clear: () => void, flagSaved: (v: boolean) => void) => {
+      if (value.trim().length < 16) {
+        toast.error('That key looks too short.');
+        return;
+      }
+      try {
+        await saveVendorKey(vendor, value);
+        clear();
+        flagSaved(true);
+        setTimeout(() => flagSaved(false), 3000);
+        await refreshVendorHints();
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : 'Could not save the key.');
+      }
+    },
+    [refreshVendorHints],
+  );
+  const handleRemoveVendorKey = useCallback(
+    async (vendor: VendorId) => {
+      try {
+        await deleteVendorKey(vendor);
+        await refreshVendorHints();
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : 'Could not remove the key.');
+      }
+    },
+    [refreshVendorHints],
+  );
+
+  const [assemblyApiKey, setAssemblyApiKey] = useState('');
   const [showAssemblyKey, setShowAssemblyKey] = useState(false);
   const [assemblyKeySaved, setAssemblyKeySaved] = useState(false);
 
-  const [elevenLabsApiKey, setElevenLabsApiKey] = useState(() => localStorage.getItem('elevenlabs_api_key') || '');
+  const [elevenLabsApiKey, setElevenLabsApiKey] = useState('');
   const [showElevenLabsKey, setShowElevenLabsKey] = useState(false);
   const [elevenLabsKeySaved, setElevenLabsKeySaved] = useState(false);
 
@@ -162,7 +212,7 @@ export const DeveloperSettings: React.FC = () => {
                     type={showAssemblyKey ? 'text' : 'password'}
                     value={assemblyApiKey}
                     onChange={(e) => { setAssemblyApiKey(e.target.value); setAssemblyKeySaved(false); }}
-                    placeholder="Enter AssemblyAI key..."
+                    placeholder={vendorHints.assemblyai ? `Saved ${vendorHints.assemblyai} · enter a new key to replace` : 'Enter AssemblyAI key...'}
                     className="w-full px-4 py-2.5 bg-(--pulse-surface) border border-(--pulse-border) rounded-lg text-sm dark:text-white text-zinc-900 focus:outline-hidden focus:border-rose-500 focus:ring-1 focus:ring-rose-500/30"
                   />
                   <button
@@ -177,14 +227,22 @@ export const DeveloperSettings: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => {
-                    settingsService.set('assemblyaiApiKey', assemblyApiKey);
-                    setAssemblyKeySaved(true);
-                    setTimeout(() => setAssemblyKeySaved(false), 3000);
+                    void handleSaveVendorKey('assemblyai', assemblyApiKey, () => setAssemblyApiKey(''), setAssemblyKeySaved);
                   }}
                   className="px-4 py-2.5 bg-rose-500 hover:bg-rose-600 text-white rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
                 >
                   {assemblyKeySaved ? <><Check /> Saved!</> : <><Save /> Save</>}
                 </button>
+                {vendorHints.assemblyai && (
+                  <button
+                    type="button"
+                    onClick={() => { void handleRemoveVendorKey('assemblyai'); }}
+                    className="px-3 py-2.5 border border-(--pulse-border) rounded-lg text-sm text-zinc-600 dark:text-zinc-300 hover:bg-(--pulse-surface) transition-colors flex items-center gap-2"
+                    title="Remove saved key"
+                  >
+                    <Trash2 /> Remove
+                  </button>
+                )}
               </div>
             </div>
 
@@ -201,7 +259,7 @@ export const DeveloperSettings: React.FC = () => {
                     type={showElevenLabsKey ? 'text' : 'password'}
                     value={elevenLabsApiKey}
                     onChange={(e) => { setElevenLabsApiKey(e.target.value); setElevenLabsKeySaved(false); }}
-                    placeholder="Enter ElevenLabs key..."
+                    placeholder={vendorHints.elevenlabs ? `Saved ${vendorHints.elevenlabs} · enter a new key to replace` : 'Enter ElevenLabs key...'}
                     className="w-full px-4 py-2.5 bg-(--pulse-surface) border border-(--pulse-border) rounded-lg text-sm dark:text-white text-zinc-900 focus:outline-hidden focus:border-rose-500 focus:ring-1 focus:ring-rose-500/30"
                   />
                   <button
@@ -216,14 +274,22 @@ export const DeveloperSettings: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => {
-                    settingsService.set('elevenlabsApiKey', elevenLabsApiKey);
-                    setElevenLabsKeySaved(true);
-                    setTimeout(() => setElevenLabsKeySaved(false), 3000);
+                    void handleSaveVendorKey('elevenlabs', elevenLabsApiKey, () => setElevenLabsApiKey(''), setElevenLabsKeySaved);
                   }}
                   className="px-4 py-2.5 bg-rose-500 hover:bg-rose-600 text-white rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
                 >
                   {elevenLabsKeySaved ? <><Check /> Saved!</> : <><Save /> Save</>}
                 </button>
+                {vendorHints.elevenlabs && (
+                  <button
+                    type="button"
+                    onClick={() => { void handleRemoveVendorKey('elevenlabs'); }}
+                    className="px-3 py-2.5 border border-(--pulse-border) rounded-lg text-sm text-zinc-600 dark:text-zinc-300 hover:bg-(--pulse-surface) transition-colors flex items-center gap-2"
+                    title="Remove saved key"
+                  >
+                    <Trash2 /> Remove
+                  </button>
+                )}
               </div>
             </div>
 

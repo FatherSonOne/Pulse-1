@@ -2,6 +2,7 @@
 // WebSocket-based streaming transcription with multiple provider support
 
 import { TranscriptionWord } from './relayTypes';
+import { getRealtimeToken as getAssemblyRealtimeToken } from '../assemblyService';
 
 // ============================================
 // TYPES
@@ -235,19 +236,9 @@ export class RealtimeTranscriptionService {
     stream: MediaStream,
     config: RealtimeTranscriptionConfig
   ): Promise<void> {
-    // Get temporary token
-    const tokenResponse = await fetch('https://api.assemblyai.com/v2/realtime/token', {
-      method: 'POST',
-      headers: {
-        'Authorization': this.assemblyaiApiKey,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        expires_in: 3600,
-      }),
-    });
-
-    const { token } = await tokenResponse.json();
+    // Temporary token, minted server-side by vendor-proxy (PR-155) so the
+    // AssemblyAI key never reaches the browser.
+    const token = await getAssemblyRealtimeToken(3600);
 
     const wsUrl = `wss://api.assemblyai.com/v2/realtime/ws?sample_rate=${config.sampleRate || 16000}&token=${token}`;
 

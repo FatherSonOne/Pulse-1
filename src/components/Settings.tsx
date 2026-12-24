@@ -127,7 +127,10 @@ const Settings: React.FC<SettingsProps> = ({ user, isDarkMode, toggleTheme, init
   const [mobileShowIndex, setMobileShowIndex] = useState(!initialSection && !deepLinked.current);
   const [searchQuery, setSearchQuery] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
-  const { currentWorkspace } = useWorkspace();
+  const { currentWorkspace, isAdmin } = useWorkspace();
+  // PR-155: Developer Tools hold service keys and workspace sample data, so
+  // only workspace owners and admins see them.
+  const adminOnlySections = new Set<string>(isAdmin ? [] : ['developer']);
 
   const isElectron = typeof window !== 'undefined' && !!(window as any).electronAPI;
 
@@ -216,13 +219,14 @@ const Settings: React.FC<SettingsProps> = ({ user, isDarkMode, toggleTheme, init
   const allSections: SectionItem[] = [
     ...SECTIONS,
     ...(isElectron ? [desktopAppItem] : []),
-  ];
+  ].filter((s) => !adminOnlySections.has(s.id));
 
-  const groupedSections: SectionGroup[] = isElectron
+  const groupedSections: SectionGroup[] = (isElectron
     ? SECTION_GROUPS.map((g) =>
         g.label === 'Admin' ? { ...g, items: [...g.items, desktopAppItem] } : g
       )
-    : SECTION_GROUPS;
+    : SECTION_GROUPS
+  ).map((g) => ({ ...g, items: g.items.filter((s) => !adminOnlySections.has(s.id)) }));
 
   const filteredSections = searchQuery.trim() === '' ? null : allSections.filter((s) => {
     const q = searchQuery.toLowerCase();
@@ -335,7 +339,9 @@ const Settings: React.FC<SettingsProps> = ({ user, isDarkMode, toggleTheme, init
       case 'desktop_app':      return <DesktopAppSettings />;
       case 'about':            return <AboutSettings />;
       case 'billing':          return <BillingSettings />;
-      case 'developer':        return <DeveloperSettings />;
+      case 'developer':        return isAdmin
+        ? <DeveloperSettings />
+        : <div className="text-(--pulse-ink-3)">Developer Tools are available to workspace owners and admins.</div>;
       default:                 return <div className="text-(--pulse-ink-3)">Section under construction.</div>;
     }
   };

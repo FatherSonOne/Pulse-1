@@ -71,6 +71,7 @@ import { resolveSignalContactId } from './components/Briefing/resolveSignalConta
 import PermissionRequestModal from './components/PermissionRequestModal';
 import { usePermissions } from './hooks/usePermissions';
 import { settingsService } from './services/settingsService';
+import { migrateLegacyVendorKeys } from './services/vendorProxy';
 import { archiveService } from './services/archiveService';
 import { usePresence } from './hooks/usePresence';
 import { useAndroidBackButton } from './hooks/useAndroidBackButton';
@@ -1022,8 +1023,6 @@ const App: React.FC = () => {
   // AI Lab API Keys - read from localStorage (set in Settings > AI Lab)
   const [openaiKey, setOpenaiKey] = useState(() => localStorage.getItem('openai_api_key') || '');
   const [claudeKey, setClaudeKey] = useState(() => localStorage.getItem('claude_api_key') || '');
-  const [assemblyKey, setAssemblyKey] = useState(() => localStorage.getItem('assemblyai_api_key') || '');
-  const [elevenLabsKey, setElevenLabsKey] = useState(() => localStorage.getItem('elevenlabs_api_key') || '');
   const [mapboxKey, setMapboxKey] = useState(() => localStorage.getItem('mapbox_api_key') || '');
 
   // Refresh API keys when returning from settings
@@ -1031,8 +1030,6 @@ const App: React.FC = () => {
     const handleStorageChange = () => {
       setOpenaiKey(localStorage.getItem('openai_api_key') || '');
       setClaudeKey(localStorage.getItem('claude_api_key') || '');
-      setAssemblyKey(localStorage.getItem('assemblyai_api_key') || '');
-      setElevenLabsKey(localStorage.getItem('elevenlabs_api_key') || '');
       setMapboxKey(localStorage.getItem('mapbox_api_key') || '');
     };
     
@@ -1042,6 +1039,13 @@ const App: React.FC = () => {
     
     return () => window.removeEventListener('storage', handleStorageChange);
   }, [view]);
+
+  // PR-155: AssemblyAI / ElevenLabs keys now live server-side. Move any key a
+  // user saved in this browser before the change, then wipe the browser copy.
+  useEffect(() => {
+    if (!user?.id) return;
+    migrateLegacyVendorKeys().catch(() => { /* retried next visit */ });
+  }, [user?.id]);
 
   const [selectedContactId, setSelectedContactId] = useState<string | undefined>(undefined);
   // Instant-meeting intent (Tier D / D3). Set by the global "Start a meeting"

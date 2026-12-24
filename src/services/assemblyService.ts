@@ -1,125 +1,89 @@
-// AssemblyAI Service - Using direct API calls for browser compatibility
-// The SDK requires Node.js, so we use fetch instead
+// AssemblyAI Service
+// PR-155: every call goes through the `vendor-proxy` edge function, which
+// holds the key server-side. The browser never sees an AssemblyAI key.
 
-const ASSEMBLYAI_API_URL = 'https://api.assemblyai.com/v2';
+import { callVendor } from './vendorProxy';
 
-// Helper to convert File to base64
-const fileToBase64 = (file: File): Promise<string> => {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = reader.result as string;
-      // Remove data URL prefix if present
-      const base64 = result.includes(',') ? result.split(',')[1] : result;
-      resolve(base64);
-    };
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
-};
+interface AssemblyTranscript {
+  id: string;
+  status: 'queued' | 'processing' | 'completed' | 'error';
+  error?: string;
+  [field: string]: unknown;
+}
 
-// Upload audio file to AssemblyAI
-const uploadAudio = async (apiKey: string, audioFile: File): Promise<string> => {
-  const response = await fetch(`${ASSEMBLYAI_API_URL}/upload`, {
-    method: 'POST',
-    headers: {
-      'Authorization': apiKey,
-      'Content-Type': 'application/octet-stream',
-    },
-    body: audioFile
-  });
-
-  if (!response.ok) {
-    throw new Error(`Upload failed: ${response.statusText}`);
-  }
-
-  const data = await response.json();
+// Upload audio through the proxy; returns AssemblyAI's private upload URL.
+const uploadAudio = async (audioFile: File | Blob): Promise<string> => {
+  const data = await callVendor<{ upload_url?: string }>('assemblyai.upload', audioFile);
+  if (!data?.upload_url) throw new Error('Upload failed');
   return data.upload_url;
 };
 
+export const startTranscript = async (
+  audioFile: File | Blob,
+  options: Record<string, unknown>,
+): Promise<string> => {
+  const audioUrl = await uploadAudio(audioFile);
+  const request = await callVendor<AssemblyTranscript>('assemblyai.transcript', {
+    audio_url: audioUrl,
+    options,
+  });
+  if (!request?.id) throw new Error('Transcription request failed');
+  return request.id;
+};
+
+export const getTranscript = (transcriptId: string): Promise<AssemblyTranscript> =>
+  callVendor<AssemblyTranscript>('assemblyai.poll', { id: transcriptId });
+
 // Poll for transcription completion
-const pollTranscript = async (apiKey: string, transcriptId: string): Promise<any> => {
-  const maxAttempts = 60; // 5 minutes max (5s intervals)
-  
+export const pollTranscript = async (
+  transcriptId: string,
+  { intervalMs = 5000, maxAttempts = 60 }: { intervalMs?: number; maxAttempts?: number } = {},
+): Promise<AssemblyTranscript> => {
   for (let i = 0; i < maxAttempts; i++) {
-    const response = await fetch(`${ASSEMBLYAI_API_URL}/transcript/${transcriptId}`, {
-      headers: { 'Authorization': apiKey }
-    });
-    
-    const transcript = await response.json();
-    
+    const transcript = await getTranscript(transcriptId);
+
     if (transcript.status === 'completed') {
       return transcript;
     } else if (transcript.status === 'error') {
       throw new Error(transcript.error || 'Transcription failed');
     }
-    
-    // Wait 5 seconds before polling again
-    await new Promise(resolve => setTimeout(resolve, 5000));
+
+    await new Promise(resolve => setTimeout(resolve, intervalMs));
   }
-  
+
   throw new Error('Transcription timed out');
 };
 
-export const transcribeAudio = async (apiKey: string, audioFile: File) => {
+export const transcribeAudio = async (audioFile: File) => {
   try {
-    // Step 1: Upload the audio file
-    const audioUrl = await uploadAudio(apiKey, audioFile);
-    
-    // Step 2: Submit for transcription
-    const response = await fetch(`${ASSEMBLYAI_API_URL}/transcript`, {
-      method: 'POST',
-      headers: {
-        'Authorization': apiKey,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        audio_url: audioUrl,
-        speaker_labels: true,
-        sentiment_analysis: true
-      })
+    const id = await startTranscript(audioFile, {
+      speaker_labels: true,
+      sentiment_analysis: true,
     });
-
-    if (!response.ok) {
-      throw new Error(`Transcription request failed: ${response.statusText}`);
-    }
-
-    const transcriptRequest = await response.json();
-    
-    // Step 3: Poll until complete
-    const transcript = await pollTranscript(apiKey, transcriptRequest.id);
-    
-    return transcript;
+    return await pollTranscript(id);
   } catch (error) {
     console.error("AssemblyAI Transcription Error:", error);
     throw error;
   }
 };
 
-export const generateMeetingInsights = async (apiKey: string, transcriptId: string, prompt: string) => {
+export const generateMeetingInsights = async (transcriptId: string, prompt: string) => {
   try {
-    const response = await fetch(`${ASSEMBLYAI_API_URL}/lemur/v3/generate/task`, {
-      method: 'POST',
-      headers: {
-        'Authorization': apiKey,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        transcript_ids: [transcriptId],
-        prompt: prompt,
-        final_model: 'anthropic/claude-3-5-sonnet'
-      })
+    const data = await callVendor<{ response?: string }>('assemblyai.lemur', {
+      transcript_ids: [transcriptId],
+      prompt,
+      final_model: 'anthropic/claude-3-5-sonnet',
     });
-
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      throw new Error(errorData.error || `LeMUR request failed: ${response.statusText}`);
-    }
-
-    const data = await response.json();
-    return data.response;
+    return data?.response;
   } catch (error) {
     console.error("AssemblyAI LeMUR Error:", error);
     throw error;
   }
+};
+
+/** Short-lived token for the AssemblyAI realtime websocket, minted server-side. */
+export const getRealtimeToken = async (expiresIn = 3600): Promise<string> => {
+  const data = await callVendor<{ token?: string }>('assemblyai.realtime_token', { expires_in: expiresIn });
+  if (!data?.token) throw new Error('Could not start AssemblyAI realtime session');
+  return data.token;
 };

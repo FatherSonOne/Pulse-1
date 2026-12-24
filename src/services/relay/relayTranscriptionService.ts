@@ -3,6 +3,7 @@
 // edge function), OpenAI Whisper, AssemblyAI.
 
 import { supabase } from '../supabase';
+import { startTranscript as startAssemblyTranscript, getTranscript as getAssemblyTranscript } from '../assemblyService';
 import { getCurrentWorkspaceId } from '../ai/getWorkspaceId';
 import {
   TranscriptionConfig,
@@ -198,45 +199,19 @@ export class RelayTranscriptionService {
       // Convert base64 to blob and upload
       const blob = this.base64ToBlob(base64, 'audio/webm');
       
-      // Upload to AssemblyAI
-      const uploadResponse = await fetch('https://api.assemblyai.com/v2/upload', {
-        method: 'POST',
-        headers: {
-          'Authorization': this.assemblyaiApiKey,
-          'Content-Type': 'application/octet-stream',
-        },
-        body: blob,
+      // PR-155: upload, start and poll go through the vendor-proxy edge
+      // function; the AssemblyAI key stays server-side.
+      const transcriptId = await startAssemblyTranscript(blob, {
+        language_code: config.language || 'en',
+        punctuate: config.enablePunctuation,
+        speaker_labels: config.enableSpeakerDiarization,
+        speakers_expected: config.maxSpeakers,
       });
-
-      const uploadData = await uploadResponse.json();
-      const audioUrl = uploadData.upload_url;
-
-      // Start transcription
-      const transcriptResponse = await fetch('https://api.assemblyai.com/v2/transcript', {
-        method: 'POST',
-        headers: {
-          'Authorization': this.assemblyaiApiKey,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          audio_url: audioUrl,
-          language_code: config.language || 'en',
-          punctuate: config.enablePunctuation,
-          speaker_labels: config.enableSpeakerDiarization,
-          speakers_expected: config.maxSpeakers,
-        }),
-      });
-
-      const transcriptData = await transcriptResponse.json();
-      const transcriptId = transcriptData.id;
 
       // Poll for completion
       let result: any;
       while (true) {
-        const pollResponse = await fetch(`https://api.assemblyai.com/v2/transcript/${transcriptId}`, {
-          headers: { 'Authorization': this.assemblyaiApiKey },
-        });
-        result = await pollResponse.json();
+        result = await getAssemblyTranscript(transcriptId);
 
         if (result.status === 'completed') break;
         if (result.status === 'error') throw new Error(result.error);

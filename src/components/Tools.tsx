@@ -13,13 +13,12 @@ import {
 import { blobToBase64 } from '../services/audioService';
 import { transcribeAudio, generateMeetingInsights } from '../services/assemblyService';
 import { generateSpeech as generateElevenLabsSpeech, getVoices } from '../services/elevenLabsService';
+import { useVendorKeyStatus } from '../hooks/useVendorKeyStatus';
 import { geocodeAddress, getStaticMapUrl, getNavigationRoute } from '../services/mapboxService';
 import { ArrowLeft, ArrowRight, CloudUpload, Code, Copy, Download, Eye, FileAudio, Film, Flag, FlaskConical, Image, Lightbulb, Loader2, MapPin, Mic, Play, Podcast, Quote, Route, Users, Volume2, Wand2, Zap } from 'lucide-react';
 
 interface ToolsProps {
   apiKey: string;
-  assemblyKey?: string;
-  elevenLabsKey?: string;
   mapboxKey?: string;
   openaiKey?: string;
   claudeKey?: string;
@@ -145,7 +144,11 @@ const TOOL_TILES: ToolTileConfig[] = [
   },
 ];
 
-const Tools: React.FC<ToolsProps> = ({ apiKey, assemblyKey, elevenLabsKey, mapboxKey, openaiKey, claudeKey }) => {
+const Tools: React.FC<ToolsProps> = ({ apiKey, mapboxKey, openaiKey, claudeKey }) => {
+  // PR-155: AssemblyAI / ElevenLabs keys are held server-side (vendor-proxy).
+  const vendorKeys = useVendorKeyStatus();
+  const assemblyKey = vendorKeys.assemblyai;
+  const elevenLabsKey = vendorKeys.elevenlabs;
   const [activeTool, setActiveTool] = useState<ToolId>(null);
   
   // Reason State
@@ -425,12 +428,12 @@ const Tools: React.FC<ToolsProps> = ({ apiKey, assemblyKey, elevenLabsKey, mapbo
     setMeetingTranscript(null);
     setMeetingInsights('');
     try {
-      const transcript = await transcribeAudio(assemblyKey, meetingFile);
+      const transcript = await transcribeAudio(meetingFile);
       setMeetingTranscript(transcript);
       
       // Auto-generate insights if transcript succeeded
       if (transcript?.id) {
-        const insights = await generateMeetingInsights(assemblyKey, transcript.id, meetingInsightPrompt);
+        const insights = await generateMeetingInsights(transcript.id, meetingInsightPrompt);
         setMeetingInsights(insights || '');
       }
     } catch (e) {
@@ -446,7 +449,7 @@ const Tools: React.FC<ToolsProps> = ({ apiKey, assemblyKey, elevenLabsKey, mapbo
     setIsGeneratingSpeech(true);
     setTtsAudioUrl('');
     try {
-      const url = await generateElevenLabsSpeech(elevenLabsKey, ttsText, selectedVoice);
+      const url = await generateElevenLabsSpeech(ttsText, selectedVoice);
       setTtsAudioUrl(url);
     } catch (e) {
       console.error(e);
@@ -458,7 +461,7 @@ const Tools: React.FC<ToolsProps> = ({ apiKey, assemblyKey, elevenLabsKey, mapbo
   const loadElevenLabsVoices = async () => {
     if (!elevenLabsKey || availableVoices.length > 0) return;
     try {
-      const voices = await getVoices(elevenLabsKey);
+      const voices = await getVoices();
       setAvailableVoices(voices || []);
     } catch (e) {
       console.error(e);

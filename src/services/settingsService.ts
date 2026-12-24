@@ -476,6 +476,10 @@ class SettingsService {
   async saveAll(settings: PulseSettings): Promise<void> {
     settings.lastSyncedAt = new Date().toISOString();
     settings.settingsVersion = SETTINGS_VERSION;
+    // PR-155: AssemblyAI / ElevenLabs keys live server-side (vendor-proxy) and
+    // are never written to device storage.
+    settings.assemblyaiApiKey = '';
+    settings.elevenlabsApiKey = '';
 
     const serialized = JSON.stringify(settings);
 
@@ -626,8 +630,10 @@ class SettingsService {
     settings.openaiApiKey = localStorage.getItem('openai_api_key') || '';
     settings.geminiApiKey = localStorage.getItem('gemini_api_key') || '';
     settings.claudeApiKey = localStorage.getItem('claude_api_key') || '';
-    settings.assemblyaiApiKey = localStorage.getItem('assemblyai_api_key') || '';
-    settings.elevenlabsApiKey = localStorage.getItem('elevenlabs_api_key') || '';
+    // PR-155: AssemblyAI / ElevenLabs keys are moved server-side by
+    // migrateLegacyVendorKeys (vendorProxy.ts), never loaded into settings.
+    settings.assemblyaiApiKey = '';
+    settings.elevenlabsApiKey = '';
     settings.mapboxApiKey = localStorage.getItem('mapbox_api_key') || '';
 
     // Save migrated settings
@@ -648,8 +654,6 @@ class SettingsService {
       openaiApiKey: 'openai_api_key',
       geminiApiKey: 'gemini_api_key',
       claudeApiKey: 'claude_api_key',
-      assemblyaiApiKey: 'assemblyai_api_key',
-      elevenlabsApiKey: 'elevenlabs_api_key',
       mapboxApiKey: 'mapbox_api_key',
     };
 
