@@ -294,6 +294,20 @@ export const WorkspaceSettings: React.FC = () => {
 
   const nonOwnerMembers = members.filter(m => m.role !== 'owner');
 
+  // Per-group dirty state: drives each Save button's disabled + data-dirty (Ledger rest/active look).
+  const profileDirty = !(
+    name.trim() === (currentWorkspace.name ?? '') &&
+    (description.trim() || '') === (currentWorkspace.description || '') &&
+    (legalName.trim() || '') === (currentWorkspace.legal_name || '') &&
+    (industry.trim() || '') === (currentWorkspace.industry || '') &&
+    (sizeBucket || '') === (currentWorkspace.size_bucket || '')
+  );
+  const membershipDirty = !(
+    (autoJoinDomain.trim().toLowerCase().replace(/^@/, '')) === (currentWorkspace.auto_join_domain || '') &&
+    autoJoinEnabled === (currentWorkspace.auto_join_enabled ?? false)
+  );
+  const billingDirty = billingEmail.trim() !== (currentWorkspace.billing_email || '');
+
   const formatAction = (action: string) => action.replace(/\./g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 
   return (
@@ -442,14 +456,9 @@ export const WorkspaceSettings: React.FC = () => {
             <button
               type="button"
               onClick={handleSave}
-              disabled={isSaving || (
-                name.trim() === (currentWorkspace.name ?? '') &&
-                (description.trim() || '') === (currentWorkspace.description || '') &&
-                (legalName.trim() || '') === (currentWorkspace.legal_name || '') &&
-                (industry.trim() || '') === (currentWorkspace.industry || '') &&
-                (sizeBucket || '') === (currentWorkspace.size_bucket || '')
-              )}
-              className="px-4 py-2 text-sm font-semibold text-white bg-rose-500 hover:bg-rose-600 rounded-lg transition disabled:opacity-40 disabled:cursor-not-allowed"
+              disabled={isSaving || !profileDirty}
+              data-dirty={profileDirty}
+              className="set-save px-4 py-2 text-sm font-semibold text-white bg-rose-500 hover:bg-rose-600 rounded-lg transition disabled:opacity-40 disabled:cursor-not-allowed"
             >
               {isSaving ? 'Saving...' : 'Save Changes'}
             </button>
@@ -503,11 +512,9 @@ export const WorkspaceSettings: React.FC = () => {
             <button
               type="button"
               onClick={handleSaveMembership}
-              disabled={isSavingMembership || (
-                (autoJoinDomain.trim().toLowerCase().replace(/^@/, '')) === (currentWorkspace.auto_join_domain || '') &&
-                autoJoinEnabled === (currentWorkspace.auto_join_enabled ?? false)
-              )}
-              className="px-4 py-2 text-sm font-semibold text-white bg-rose-500 hover:bg-rose-600 rounded-lg transition disabled:opacity-40 disabled:cursor-not-allowed"
+              disabled={isSavingMembership || !membershipDirty}
+              data-dirty={membershipDirty}
+              className="set-save px-4 py-2 text-sm font-semibold text-white bg-rose-500 hover:bg-rose-600 rounded-lg transition disabled:opacity-40 disabled:cursor-not-allowed"
             >
               {isSavingMembership ? 'Saving...' : 'Save Policy'}
             </button>
@@ -548,8 +555,9 @@ export const WorkspaceSettings: React.FC = () => {
             <button
               type="button"
               onClick={handleSaveBilling}
-              disabled={isSavingBilling || (billingEmail.trim() === (currentWorkspace.billing_email || ''))}
-              className="px-4 py-2 text-sm font-semibold text-white bg-rose-500 hover:bg-rose-600 rounded-lg transition disabled:opacity-40 disabled:cursor-not-allowed"
+              disabled={isSavingBilling || !billingDirty}
+              data-dirty={billingDirty}
+              className="set-save px-4 py-2 text-sm font-semibold text-white bg-rose-500 hover:bg-rose-600 rounded-lg transition disabled:opacity-40 disabled:cursor-not-allowed"
             >
               {isSavingBilling ? 'Saving...' : 'Save Contact'}
             </button>

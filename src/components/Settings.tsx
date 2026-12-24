@@ -84,7 +84,7 @@ const SECTIONS: SectionItem[] = SECTION_GROUPS.flatMap((g) => g.items);
 
 // Sections already drawn in the Ledger style (ruled groups, no boxed cards).
 // Others keep the card look until their restyle lands.
-const LEDGER_SECTIONS = new Set<string>(['account', 'notifications', 'accessibility']);
+const LEDGER_SECTIONS = new Set<string>(['account', 'notifications', 'accessibility', 'workspace', 'team', 'integrations', 'ecosystem', 'ai_intelligence', 'features_labs']);
 
 const SECTION_KEYWORDS: Record<string, string[]> = {
   account: ['profile', 'avatar', 'name', 'email', 'theme', 'dark', 'light', 'appearance', 'logout', 'sign out', 'password'],

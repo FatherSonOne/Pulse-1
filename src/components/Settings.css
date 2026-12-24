@@ -736,3 +736,23 @@
 .set-ledger .set-card-legacy > :first-child h4 { font-family: var(--pulse-font-mono, "JetBrains Mono", monospace); font-size: 10.5px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--pulse-ink-2); }
 .set-ledger .set-card-legacy > h4:first-child { display: flex; padding-bottom: 7px; margin-bottom: 14px; border-bottom: 1px solid var(--pulse-border-strong); }
 .set-ledger .set-card-legacy h4 svg { width: 13px; height: 13px; color: var(--pulse-ink-3); }
+
+/* ── Ledger PR 3 (Workspace + Intelligence) ── */
+.set-ledger input[type="checkbox"], .set-ledger input[type="radio"] { accent-color: var(--pulse-ink); }
+/* Back-to-back single-toggle groups read as one ruled list */
+.set-ledger .set-group:has(> .set-row:only-child) + .set-group:has(> .set-row:only-child) { margin-top: -28px; }
+/* Integration cards become ruled rows that open in place */
+.set-ledger .integration-card { background: transparent; border: 0; border-bottom: 1px solid var(--pulse-border) !important; border-radius: 0; padding: 14px 0; box-shadow: none; overflow: visible; }
+.set-ledger .integration-card:hover { background: transparent; transform: none; box-shadow: none; }
+.set-ledger .integration-card .integration-header { padding: 0; margin-bottom: 0; }
+.set-ledger .integration-card.is-open .integration-header { margin-bottom: 14px; }
+.set-ledger > .space-y-8 > .integration-card + .integration-card { margin-top: -28px; }
+.set-ledger .integration-card .integration-icon { width: 32px; height: 32px; border-radius: 8px; }
+/* Ecosystem: neutral chrome, rose only on the current app's status */
+.set-ledger .set-eco-badge { background: var(--pulse-surface-raised); border-color: var(--pulse-border); }
+.set-ledger .set-eco-badge svg { color: var(--pulse-ink-2); }
+.set-ledger .set-eco-tag { font-family: var(--pulse-font-mono, "JetBrains Mono", monospace); color: var(--pulse-ink-3); background: transparent; border-color: var(--pulse-border-strong); border-radius: 4px; }
+.set-ledger .set-eco-hero { background: transparent; border: 0; border-radius: 0; padding: 0; }
+.set-ledger .set-eco-hero > .set-monolabel { display: block; padding-bottom: 7px; border-bottom: 1px solid var(--pulse-border-strong); font-family: var(--pulse-font-mono, "JetBrains Mono", monospace); font-size: 10.5px; font-weight: 600; letter-spacing: 0.1em; color: var(--pulse-ink-2); }
+.set-ledger .set-eco-app { border-radius: 10px; }
+.set-ledger .set-eco-app.is-self { background: var(--pulse-surface-raised); border-color: var(--pulse-border-strong); }

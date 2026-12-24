@@ -64,13 +64,13 @@ export const EcosystemSettings: React.FC<EcosystemSettingsProps> = ({ userId }) 
       {/* Page header */}
       <div>
         <div className="flex items-center gap-3 mb-1">
-          <div className="w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center">
+          <div className="set-eco-badge w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center">
             <Zap className="w-5 h-5 text-rose-500 dark:text-rose-400" />
           </div>
           <div>
             <h2 className="text-xl font-bold text-zinc-900 dark:text-white flex items-center gap-2">
               Ecosystem Bridge
-              <span className="text-[10px] font-bold uppercase tracking-widest text-rose-500 dark:text-rose-400 bg-rose-500/10 border border-rose-500/20 px-2 py-0.5 rounded-full">
+              <span className="set-eco-tag text-[10px] font-bold uppercase tracking-widest text-rose-500 dark:text-rose-400 bg-rose-500/10 border border-rose-500/20 px-2 py-0.5 rounded-full">
                 QNTMECOS
               </span>
             </h2>
@@ -83,8 +83,8 @@ export const EcosystemSettings: React.FC<EcosystemSettingsProps> = ({ userId }) 
       </div>
 
       {/* ── TRIFECTA OVERVIEW ── */}
-      <div className="rounded-2xl border border-rose-500/20 bg-rose-500/3 dark:bg-rose-500/5 p-5 space-y-4">
-        <div className="text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">
+      <div className="set-eco-hero rounded-2xl border border-rose-500/20 bg-rose-500/3 dark:bg-rose-500/5 p-5 space-y-4">
+        <div className="set-monolabel text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">
           The QNTMECOS Trifecta
         </div>
 
@@ -98,7 +98,7 @@ export const EcosystemSettings: React.FC<EcosystemSettingsProps> = ({ userId }) 
             const isEnabled = config?.enabled ?? false;
 
             return (
-              <div key={appKey} className={`rounded-xl p-3 flex flex-col items-center gap-2 border transition-all ${
+              <div key={appKey} className={`set-eco-app${isCurrentApp ? ' is-self' : ''} rounded-xl p-3 flex flex-col items-center gap-2 border transition-all ${
                 isCurrentApp
                   ? 'border-rose-500/30 bg-rose-500/5'
                   : isEnabled
