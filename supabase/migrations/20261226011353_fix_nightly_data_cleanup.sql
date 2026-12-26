@@ -11,7 +11,7 @@
 -- ============================================================
 
 ALTER TABLE public.data_cleanup_logs
-  DROP CONSTRAINT valid_cleanup_type,
+  DROP CONSTRAINT IF EXISTS valid_cleanup_type,
   ADD CONSTRAINT valid_cleanup_type
     CHECK (cleanup_type IN ('emails', 'calendar', 'contacts', 'messages', 'activity_logs'));
 
