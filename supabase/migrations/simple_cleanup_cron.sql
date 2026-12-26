@@ -1,3 +1,5 @@
+-- SUPERSEDED: do not re-run. This version of execute_data_cleanup() fails on every
+-- run; the live one is in 20261226011353_fix_nightly_data_cleanup.sql.
 -- ================================================
 -- Simple Data Cleanup with pg_cron (No Edge Function)
 -- ================================================
