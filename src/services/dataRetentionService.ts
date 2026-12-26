@@ -34,7 +34,7 @@ export interface DataRetentionPolicy {
 export interface DataCleanupLog {
   id: string;
   user_id: string;
-  cleanup_type: 'emails' | 'calendar' | 'contacts' | 'messages';
+  cleanup_type: 'emails' | 'calendar' | 'contacts' | 'messages' | 'activity_logs';
   items_deleted: number;
   retention_days: number;
   status: 'completed' | 'failed' | 'partial';
