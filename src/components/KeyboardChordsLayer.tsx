@@ -21,10 +21,12 @@
 // Skips when focus is inside <input>, <textarea>, or contenteditable.
 // ============================================================
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { AppView } from '../types';
 import { isOverlayOpen } from '../lib/overlayStack';
+import { useFeatures } from '../contexts/FeatureContext';
+import { isViewAvailable } from '../lib/launchScope';
 
 interface ChordDef {
   key: string;
@@ -63,6 +65,14 @@ const KeyboardChordsLayer: React.FC = () => {
   const [showOverlay, setShowOverlay] = useState(false);
   // Whether the user pressed `g` and is waiting for the second key.
   const armedRef = useRef<number | null>(null);
+  // Launch scope (src/lib/launchScope.ts): a chord for a section held back
+  // until after launch (g e → Email) is neither active nor listed while that
+  // section's switch is off.
+  const { features } = useFeatures();
+  const chords = useMemo(
+    () => CHORDS.filter(c => isViewAvailable(c.view, features)),
+    [features],
+  );
 
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
@@ -101,7 +111,7 @@ const KeyboardChordsLayer: React.FC = () => {
           return;
         }
 
-        const chord = CHORDS.find(c => c.key === lower);
+        const chord = chords.find(c => c.key === lower);
         if (chord) {
           e.preventDefault();
           window.dispatchEvent(new CustomEvent('pulse:navigate', {
@@ -126,7 +136,7 @@ const KeyboardChordsLayer: React.FC = () => {
 
     document.addEventListener('keydown', handleKey);
     return () => document.removeEventListener('keydown', handleKey);
-  }, [showOverlay]);
+  }, [showOverlay, chords]);
 
   if (!showOverlay) return null;
 
@@ -162,7 +172,7 @@ const KeyboardChordsLayer: React.FC = () => {
 
         <div className="max-h-[60vh] overflow-y-auto">
           <ul className="divide-y divide-zinc-100 dark:divide-white/5">
-            {CHORDS.map(chord => (
+            {chords.map(chord => (
               <li key={chord.key} className="flex items-center justify-between px-5 py-2.5">
                 <span className="flex items-center gap-2">
                   <Kbd>g</Kbd>

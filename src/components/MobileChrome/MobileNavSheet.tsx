@@ -10,6 +10,7 @@
 import React from 'react';
 import { AppView } from '../../types';
 import { useFeatures } from '../../contexts/FeatureContext';
+import { isViewAvailable } from '../../lib/launchScope';
 import MobileSheet from './MobileSheet';
 import { HOT_ITEMS, NAV_SECTIONS } from './mobileNavConfig';
 
@@ -47,9 +48,13 @@ export const MobileNavSheet: React.FC<MobileNavSheetProps> = ({ view, onNavigate
           })}
         </div>
         {NAV_SECTIONS.map(section => {
+          // Launch scope (src/lib/launchScope.ts): sections held back until
+          // after launch are left out while their switch is off, same as the
+          // desktop Sidebar. The "Off" / "v2.0" captions below are kept; they
+          // no longer trigger while this filter is in place.
           const items = section.items.filter(
             item => !(item.requiresFlag === 'slackChannelsGrounding' && !features.slackChannelsGrounding)
-          );
+          ).filter(item => isViewAvailable(item.view, features));
           if (items.length === 0) return null;
           const locked = !!section.experimental && !features.experimentalEnabled;
           return (

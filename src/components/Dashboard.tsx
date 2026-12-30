@@ -18,6 +18,8 @@ import DecisionsOpenStrip from './Dashboard/strips/DecisionsOpenStrip';
 import TasksDueStrip from './Dashboard/strips/TasksDueStrip';
 import RelayUnheardStrip from './Dashboard/strips/RelayUnheardStrip';
 import SummitLastCaptureStrip from './Dashboard/strips/SummitLastCaptureStrip';
+import { useFeatures } from '../contexts/FeatureContext';
+import { isViewAvailable } from '../lib/launchScope';
 import TeamDecisionsWaitingStrip from './Dashboard/strips/TeamDecisionsWaitingStrip';
 import WeekCapturesStrip from './Dashboard/strips/WeekCapturesStrip';
 import PulseNudgesWidget from './Dashboard/PulseNudgesWidget';
@@ -351,6 +353,11 @@ const Dashboard: React.FC<DashboardProps> = ({ user, setView, openSettings }) =>
   // workspace switch via the pulse:workspace-changed event bus.
   const { currentWorkspace, members } = useWorkspaceData();
   const { canManageMembers } = useWorkspacePermissions();
+  // Launch scope (src/lib/launchScope.ts): the Summit strip opens a section
+  // that is held back until after launch, so it shows only while that
+  // section's switch is on.
+  const { features } = useFeatures();
+  const summitStripAvailable = isViewAvailable(AppView.LIVE_AI, features);
   // Real data state
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -1572,9 +1579,11 @@ const Dashboard: React.FC<DashboardProps> = ({ user, setView, openSettings }) =>
             workspaceId={currentWorkspace?.id}
             setView={setView}
           />
+          {summitStripAvailable && (
           <SummitLastCaptureStrip
             onResume={() => setView(AppView.LIVE_AI)}
           />
+          )}
 
           {/* Glance tiles — instrument-grade state at a glance. Each renders null when its data is empty.
               RelayPulseTile escaped the grid (Phase 3) into the full-width

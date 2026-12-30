@@ -87,6 +87,7 @@ import { PulseAIProactiveChecker } from './components/PulseAssistant/PulseAIProa
 import { InstallPrompt } from './components/PWA/InstallPrompt';
 import { OnlineStatus } from './components/PWA/OnlineStatus';
 import { FeatureProvider, useFeatures } from './contexts/FeatureContext';
+import { isViewAvailable, resolveViewNow } from './lib/launchScope';
 import { PulseAIProvider } from './contexts/PulseAIContext';
 import { CommandPaletteProvider, useRegisterCommands, Command } from './contexts/CommandPaletteContext';
 import type { RelayShortcutView } from './hooks/useRelayKeyboardShortcuts';
@@ -295,6 +296,9 @@ const AppCommandRegistrar: React.FC<AppCommandRegistrarProps> = ({
       // Hide the "Go to <current view>" row — it would no-op and just adds noise.
       // Also hide SMS while the mock surface is flagged off for v1 (#100).
       .filter(n => n.view !== view && (smsEnabled || n.view !== AppView.SMS))
+      // Launch scope: sections held back until after launch (Email, Summit,
+      // War Room, Slack Channels) get no "Go to" row while their switch is off.
+      .filter(n => isViewAvailable(n.view, features))
       .map(n => ({
         id: n.id,
         label: n.label,
@@ -304,7 +308,7 @@ const AppCommandRegistrar: React.FC<AppCommandRegistrarProps> = ({
         keywords: n.keywords,
         run: () => setView(n.view),
       }));
-  }, [setView, view, smsEnabled]);
+  }, [setView, view, smsEnabled, features.emailEnabled, features.experimentalEnabled, features.slackChannelsGrounding]);
 
   const helpCommands = useMemo<Command[]>(() => [
     {
@@ -756,7 +760,7 @@ const App: React.FC = () => {
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [isLoadingContacts, setIsLoadingContacts] = useState(true);
 
-  const [view, setView] = useState<AppView>(
+  const [view, setViewRaw] = useState<AppView>(
     initialMeetingCode
       ? AppView.MEETINGS
       : (typeof window !== 'undefined' && window.location.hash.startsWith('#guide/'))
@@ -767,6 +771,15 @@ const App: React.FC = () => {
           ? AppView.CALENDAR
           : AppView.DASHBOARD
   );
+  // Launch scope guard. Every navigation in the app ends in this setter
+  // (sidebar, palette, pulse:navigate, deep links, voice commands), so a
+  // request for a section that is held back until after launch (see
+  // src/lib/launchScope.ts) lands on that section's fallback instead. With
+  // the section's switch on, the request passes through unchanged. App sits
+  // outside FeatureProvider, so this reads the saved switches.
+  const setView = useCallback<React.Dispatch<React.SetStateAction<AppView>>>((next) => {
+    setViewRaw(prev => resolveViewNow(typeof next === 'function' ? next(prev) : next));
+  }, []);
 
   // Mobile slim-bar sheets (bottom ☰ navigation / "+" quick actions). Declared
   // up here so the Android back handler can close an open sheet before it

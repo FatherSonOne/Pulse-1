@@ -21,7 +21,7 @@ export const FeaturesLabsSettings: React.FC = () => {
       <SettingsCard>
         <ToggleItem
           label="Experimental Features"
-          desc="When off, the Experimental section in the sidebar shows “features disabled” and its items (Summit, Map, War Room) are greyed out. Turn on for testing & development."
+          desc="Off by default: Summit and War Room are hidden everywhere in Pulse until after launch. Turn on to bring both back on this device, for testing & development."
           active={features.experimentalEnabled}
           onToggle={() => toggleFeature('experimentalEnabled')}
         />
@@ -79,7 +79,7 @@ export const FeaturesLabsSettings: React.FC = () => {
       <SettingsCard>
         <ToggleItem
           label="Email Section"
-          desc="When off, the Email tab shows “feature not available” and Gmail syncing/token access is disabled. Turn on for testing & development."
+          desc="Off by default: Email is hidden everywhere in Pulse until after launch, and Gmail syncing/token access is disabled. Turn on to bring it back on this device, for testing & development."
           active={features.emailEnabled}
           onToggle={() => toggleFeature('emailEnabled')}
         />

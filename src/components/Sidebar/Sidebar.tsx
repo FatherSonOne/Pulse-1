@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import { useEntitlements } from '../../hooks/useEntitlements';
 import { useFeatures } from '../../contexts/FeatureContext';
+import { isViewAvailable } from '../../lib/launchScope';
 
 // ============================================
 // TYPES
@@ -264,6 +265,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
   // Email section master switch (Settings → Features & Labs). When off, the
   // Email item shows a red "feature not available" caption and Gmail is gated.
   const { features } = useFeatures();
+  // Launch scope (src/lib/launchScope.ts): a section held back until after
+  // launch (Email, Summit, War Room, Slack Channels) is left out of the nav
+  // while its switch in Settings → Features & Labs is off, and a group with
+  // nothing left in it is left out too. With the switch on, the item renders
+  // exactly as before. The greyed-out and "feature not available" branches
+  // further down are kept as they were; they no longer trigger, because an
+  // item whose switch is off is not in this list. Rendering `navSections`
+  // instead of `visibleSections` restores the old behaviour.
+  const visibleSections = navSections
+    .map(section => ({
+      ...section,
+      items: section.items.filter(item => isViewAvailable(item.view, features)),
+    }))
+    .filter(section => section.items.length > 0);
 
   // Determine if we need to show a billing alert
   const subStatus = entitlements?.is_trialing ? 'trialing' : null;
@@ -381,7 +396,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             owns section navigation, so the drawer is account/workspace/settings
             only (no duplicate nav). max-md:hidden keeps the full nav on desktop. */}
         <nav className="sidebar-nav max-md:hidden">
-          {navSections.map((section, sectionIdx) => {
+          {visibleSections.map((section, sectionIdx) => {
             const isSectionExpanded = section.collapsible
               ? expandedSections[section.label] === true
               : true;

@@ -5,6 +5,7 @@ import type { Task } from "./taskService";
 import type { CachedEmail } from "./emailSyncService";
 import { invokeAI } from "./ai/aiService";
 import { getCurrentWorkspaceId } from "./ai/getWorkspaceId";
+import { POST_LAUNCH_SECTIONS, isViewAvailableNow } from "../lib/launchScope";
 
 // ─── Pulse App Knowledge Base ────────────────────────────────────────────────
 // Injected into every AI query so Pulse AI can guide users through the entire app.
@@ -641,11 +642,23 @@ function buildSystemInstruction(context: AssistantContext): string {
   const currentTopics = SECTION_DATA_TOPICS[context.section] ?? [];
   const otherSectionLines = Object.entries(SECTION_DATA_TOPICS)
     .filter(([view]) => view !== context.section)
+    // Launch scope: do not offer a link to a section that is held back.
+    .filter(([view]) => isViewAvailableNow(view as AppView))
     .map(([view, topics]) => {
       const label = SECTION_LABELS[view as AppView] ?? view;
       return `- **${label}** (link: pulse://section/${view}) → ${(topics as string[]).join(', ')}`;
     })
     .join('\n');
+
+  // Launch scope: the app knowledge above describes every section, including
+  // the ones held back until after launch. Name the ones that are off right
+  // now so the assistant does not send people to a section they cannot open.
+  const heldBack = (Object.keys(POST_LAUNCH_SECTIONS) as AppView[])
+    .filter(view => !isViewAvailableNow(view))
+    .map(view => SECTION_LABELS[view] ?? (view === AppView.SLACK_CHANNELS ? 'Slack Channels' : view));
+  const heldBackNote = heldBack.length > 0
+    ? `\nSECTIONS TURNED OFF RIGHT NOW (not in this user's Pulse): ${heldBack.join(', ')}. Do not suggest them, do not link to them, and leave them out of any workflow you describe. If the user asks for one, say it is not available yet.\n`
+    : '';
 
   return `You are Pulse AI, an intelligent assistant embedded in the Pulse productivity app.
 
@@ -665,7 +678,7 @@ This section (${sectionLabel}) gives you live data for: ${currentTopics.length >
 
 Other sections hold data you do NOT currently have access to:
 ${otherSectionLines}
-
+${heldBackNote}
 WHEN THE USER ASKS ABOUT DATA YOU DON'T HAVE:
 If the user asks something that requires data from a different section (e.g. asking "who messaged me last?" while in Email, or "what's on my calendar?" while in Messages), DO NOT bluff and DO NOT refuse generically. Instead:
 1. Briefly say which section holds that data — one short sentence.
@@ -910,10 +923,12 @@ export const pulseAssistantService = {
    * These execute real app actions via window.dispatchEvent.
    */
   getSuggestedActions(section: AppView): SuggestedAction[] {
-    return SECTION_SUGGESTED_ACTIONS[section] ?? [
+    const actions = SECTION_SUGGESTED_ACTIONS[section] ?? [
       { id: 'go-dashboard', label: 'Go to Dashboard', targetView: AppView.DASHBOARD },
       { id: 'go-tasks', label: 'Open Tasks', targetView: AppView.DECISIONS_TASKS },
     ];
+    // Launch scope: no chip for a section that is held back until after launch.
+    return actions.filter(a => !a.targetView || isViewAvailableNow(a.targetView));
   },
 
   /**
