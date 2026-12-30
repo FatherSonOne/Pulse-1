@@ -8,6 +8,7 @@
  * increments the template's usage_count.
  */
 import { decisionService } from '../../../../services/decisionService';
+import { parseVotingMethod } from '../../../../lib/votingMethod';
 import { taskService } from '../../../../services/taskService';
 import { decisionActivityService } from '../../../../services/decisionActivityService';
 import {
@@ -37,6 +38,8 @@ export async function submitTemplateSelection(
     title: applied.title,
     description: applied.description,
     proposed_by: ctx.userId,
+    // PR-154: the template's voting method goes in its own column, not the category.
+    voting_method: parseVotingMethod(applied.decision_type),
   });
   if (!newDecision) throw new Error('Decision create returned null');
 

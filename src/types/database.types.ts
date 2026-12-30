@@ -5110,6 +5110,7 @@ export type Database = {
           template_id: string | null
           threshold: number
           updated_at: string | null
+          voting_method: string
           workspace_id: string | null
         }
         Insert: {
@@ -5144,6 +5145,7 @@ export type Database = {
           template_id?: string | null
           threshold?: number
           updated_at?: string | null
+          voting_method?: string
           workspace_id?: string | null
         }
         Update: {
@@ -5178,6 +5180,7 @@ export type Database = {
           template_id?: string | null
           threshold?: number
           updated_at?: string | null
+          voting_method?: string
           workspace_id?: string | null
         }
         Relationships: []

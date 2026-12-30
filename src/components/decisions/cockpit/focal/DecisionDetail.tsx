@@ -25,6 +25,7 @@ import { ActivityLog } from './ActivityLog';
 import { CommentsSection } from './CommentsSection';
 import { resolveSource, SourceTag } from '../sources';
 import { decisionLifecycleActions } from './decisionLifecycle';
+import { DEFAULT_VOTING_METHOD, parseVotingMethod, votingMethodLabel } from '../../../../lib/votingMethod';
 
 export interface DecisionActions {
   currentUserId: string;
@@ -43,6 +44,8 @@ const STATUS_META: Record<string, { label: string; color: string }> = {
   proposed: { label: 'Proposed', color: 'var(--dt-status-proposed)' },
   voting: { label: 'Voting', color: 'var(--dt-status-voting)' },
   decided: { label: 'Decided', color: 'var(--dt-status-decided)' },
+  // PR-080: 'approved' was the old vote-passed status; it is the same state as decided.
+  approved: { label: 'Decided', color: 'var(--dt-status-decided)' },
   cancelled: { label: 'Cancelled', color: 'var(--dt-status-cancelled)' },
 };
 
@@ -258,6 +261,7 @@ export function DecisionDetail({
 
         <PropertyTable>
           <Prop label="Type">{decision.decision_type}</Prop>
+          <Prop label="Closes by">{votingMethodLabel(parseVotingMethod(decision.voting_method) ?? DEFAULT_VOTING_METHOD)}</Prop>
           {resolvedSource && (
             <Prop label="Source"><SourceTag source={source} /></Prop>
           )}

@@ -3,6 +3,7 @@ import { ecosystemNotifyService } from './ecosystemNotifyService';
 import { invokeAIJson } from './ai/aiService';
 import type { User as PulseUser } from '../types';
 import type { ScoringMatrix } from './decisionScoring';
+import type { VotingMethod } from '../lib/votingMethod';
 
 export interface Decision {
   id: string;
@@ -12,6 +13,8 @@ export interface Decision {
   description?: string;
   status: 'proposed' | 'voting' | 'decided' | 'cancelled';
   decision_type: 'general' | 'technical' | 'product' | 'process';
+  /** How the vote closes (PR-154). The database defaults it to 'majority'. */
+  voting_method?: VotingMethod;
   proposed_by: string;
   decided_at?: string;
   final_decision?: string;
@@ -58,6 +61,8 @@ export const decisionService = {
     proposed_by: string;
     /** Optional consensus threshold (number of votes needed). Defaults to 1. */
     threshold?: number;
+    /** How the vote closes (PR-154). Left out, the database default ('majority') applies. */
+    voting_method?: VotingMethod;
   }): Promise<Decision | null> {
     const { data: decision, error } = await supabase
       .from('decisions')
@@ -70,6 +75,7 @@ export const decisionService = {
         status: 'proposed',
         threshold: data.threshold ?? 1,
         created_by: data.proposed_by,
+        ...(data.voting_method ? { voting_method: data.voting_method } : {}),
       })
       .select()
       .single();

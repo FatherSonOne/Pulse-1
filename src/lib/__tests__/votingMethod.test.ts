@@ -48,7 +48,11 @@ describe('votingMethod', () => {
 });
 
 describe('PR-154 database rule and writers', () => {
-  const sql = read('supabase/migrations/20261230000000_pr154_decision_voting_method.sql');
+  // Comment lines (the header and the undo notes) are not part of the rule.
+  const sql = read('supabase/migrations/20261230000000_pr154_decision_voting_method.sql')
+    .split('\n')
+    .filter((line) => !line.trim().startsWith('--'))
+    .join('\n');
 
   it('the column default matches the app default and allows the same values', () => {
     expect(sql).toContain(`voting_method text NOT NULL DEFAULT '${DEFAULT_VOTING_METHOD}'`);
@@ -58,7 +62,7 @@ describe('PR-154 database rule and writers', () => {
   it('recounts changed votes and closes to decided, never approved', () => {
     expect(sql).toMatch(/AFTER INSERT OR UPDATE OF choice ON public\.decision_votes/);
     expect(sql).toMatch(/SET status = 'decided'/);
-    expect(sql).not.toMatch(/SET status = 'approved'\s*,/);
+    expect(sql).not.toMatch(/SET status = 'approved'/);
   });
 
   it('counts only non-viewer workspace members and skips authority decisions', () => {

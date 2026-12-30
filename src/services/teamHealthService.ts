@@ -194,7 +194,7 @@ async function calculateVotesMetrics(
     }
 
     const activeDecisions = decisions.filter(d => d.status === 'open').length;
-    const decisionsMade = decisions.filter(d => d.status === 'approved' || d.status === 'rejected').length;
+    const decisionsMade = decisions.filter(d => d.status === 'approved' || d.status === 'decided' || d.status === 'rejected').length;
 
     // Calculate pending votes (decisions where user hasn't voted yet)
     let pendingVotes = 0;
