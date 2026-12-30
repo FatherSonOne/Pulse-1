@@ -18,6 +18,9 @@ import toast from 'react-hot-toast';
 import { savedSearchesService } from '../../services/savedSearches';
 import type { SearchResultType, SearchFilters } from '../../services/unifiedSearchService';
 import type { UseUnifiedSearch } from './useUnifiedSearch';
+import { AppView } from '../../types';
+import { useFeatures } from '../../contexts/FeatureContext';
+import { isViewAvailable } from '../../lib/launchScope';
 
 interface FacetCockpitProps {
   s: UseUnifiedSearch;
@@ -34,6 +37,12 @@ const FACET_TYPES: { type: SearchResultType; label: string; Icon: React.ElementT
   { type: 'contact', label: 'People',   Icon: Users },
   { type: 'sms',     label: 'SMS',      Icon: Phone },
 ];
+
+// Facets whose results live in a section that launchScope can hold back.
+const FACET_SECTION: Partial<Record<SearchResultType, AppView>> = {
+  email: AppView.EMAIL,
+  sms: AppView.SMS,
+};
 
 // ── Date facet helpers ──────────────────────────────────────────────────────
 type DatePreset = 'today' | 'week' | 'month' | 'custom' | null;
@@ -70,6 +79,15 @@ function toInputValue(d?: Date): string {
 export default function FacetCockpit({ s }: FacetCockpitProps) {
   const hasResults = s.searchResults.length > 0;
   const datePreset = activePreset(s.filters);
+  // Launch scope (src/lib/launchScope.ts): the Email and SMS facets belong to
+  // sections held back until after launch. While such a section is off its
+  // facet is left out, unless the current results really contain that type.
+  const { features } = useFeatures();
+  const facetTypes = FACET_TYPES.filter(({ type }) => {
+    const section = FACET_SECTION[type];
+    if (!section || isViewAvailable(section, features)) return true;
+    return (s.facetCounts.get(type) || 0) > 0 || s.selectedTypes.has(type);
+  });
 
   const setDatePreset = (preset: Exclude<DatePreset, 'custom' | null>) => {
     if (datePreset === preset) {
@@ -95,7 +113,7 @@ export default function FacetCockpit({ s }: FacetCockpitProps) {
           )}
         </header>
         <ul className="sw-facet-checklist">
-          {FACET_TYPES.map(({ type, label, Icon }) => {
+          {facetTypes.map(({ type, label, Icon }) => {
             const count = s.facetCounts.get(type) || 0;
             const checked = s.selectedTypes.has(type);
             // Hide zero-count facets only when a query is active (keep all

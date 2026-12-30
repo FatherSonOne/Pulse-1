@@ -5,6 +5,8 @@ import { getPulseNudges, Nudge } from '../../services/pulseNudgesService';
 import { AIProvenanceChip } from '../ui/AIProvenanceChip';
 import { navigateToTeamInvite } from '../../utils/inviteTeammateNavigation';
 import { getDismissedNudges } from '../../utils/dismissedNudgesStorage';
+import { useFeatures } from '../../contexts/FeatureContext';
+import { isViewAvailable } from '../../lib/launchScope';
 
 interface PulseNudgesWidgetProps {
   workspaceId: string | null | undefined;
@@ -44,6 +46,8 @@ const PulseNudgesWidget: React.FC<PulseNudgesWidgetProps> = ({
   askLoading,
   onAsk,
 }) => {
+  const { features } = useFeatures();
+  const warRoomAvailable = isViewAvailable(AppView.LIVE_AI, features);
   const [nudges, setNudges] = useState<Nudge[]>([]);
   const [loadingNudges, setLoadingNudges] = useState(true);
   const [askFocused, setAskFocused] = useState(false);
@@ -181,12 +185,17 @@ const PulseNudgesWidget: React.FC<PulseNudgesWidgetProps> = ({
           <AIProvenanceChip vendor="PULSE AI" type="ANSWER" className="mb-2" />
           <p className="text-xs leading-relaxed text-zinc-700 dark:text-zinc-300 line-clamp-4">{askResponse}</p>
           <div className="flex items-center justify-between mt-2.5">
+            {/* Opens War Room, which is held back until after launch
+                (src/lib/launchScope.ts). The empty span keeps CLEAR on the
+                right while the button is hidden. */}
+            {warRoomAvailable ? (
             <button
               onClick={() => setView(AppView.LIVE_AI)}
               className="pulse-label text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-rose-500/40 rounded-sm"
             >
               OPEN PULSE AI →
             </button>
+            ) : <span />}
             <button
               onClick={() => setAskResponse(null)}
               className="pulse-label text-zinc-400 dark:text-zinc-500 hover:text-zinc-600 dark:hover:text-zinc-300 transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-rose-500/40 rounded-sm"

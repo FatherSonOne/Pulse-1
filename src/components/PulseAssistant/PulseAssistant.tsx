@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { AppView, User } from '../../types';
 import { pulseAssistantService, SECTION_LABELS, SuggestedAction } from '../../services/pulseAssistantService';
+import { isViewAvailableNow } from '../../lib/launchScope';
 import { useWorkspace } from '../../contexts/WorkspaceContext';
 import { usePulseAI } from '../../contexts/PulseAIContext';
 import { useAssistantContext } from './useAssistantContext';
@@ -568,7 +569,8 @@ const PulseAssistant: React.FC<PulseAssistantProps> = ({
                   >
                     <RefreshCw size={12} />
                   </button>
-                  {activeView !== AppView.LIVE && (
+                  {/* Summit is held back until after launch (launchScope). */}
+                  {activeView !== AppView.LIVE && isViewAvailableNow(AppView.LIVE) && (
                     <button
                       type="button"
                       className="pa-feedback-btn pa-feedback-btn--summit"
