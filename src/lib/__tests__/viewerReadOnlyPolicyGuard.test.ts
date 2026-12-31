@@ -8,7 +8,7 @@ import { resolve } from 'node:path';
  * later edit cannot quietly point write policies back at the read permission.
  */
 const sql = readFileSync(
-  resolve(__dirname, '../../../supabase/migrations/20261231030000_pr085_viewers_read_only.sql'),
+  resolve(__dirname, '../../../supabase/migrations/20261231041237_pr085_viewers_read_only.sql'),
   'utf8',
 )
   .split('\n')
