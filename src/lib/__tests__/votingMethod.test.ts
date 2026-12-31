@@ -49,7 +49,7 @@ describe('votingMethod', () => {
 
 describe('PR-154 database rule and writers', () => {
   // Comment lines (the header and the undo notes) are not part of the rule.
-  const sql = read('supabase/migrations/20261230000000_pr154_decision_voting_method.sql')
+  const sql = read('supabase/migrations/20261231015011_pr154_decision_voting_method.sql')
     .split('\n')
     .filter((line) => !line.trim().startsWith('--'))
     .join('\n');

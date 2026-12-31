@@ -7,7 +7,7 @@
  *
  * Voting members are the workspace's members whose role is not `viewer`.
  * The database rule is `check_decision_threshold()` (migration
- * 20261230000000_pr154_decision_voting_method.sql); `votePasses` mirrors it so
+ * 20261231015011_pr154_decision_voting_method.sql); `votePasses` mirrors it so
  * screens can explain a result. The trigger stays the source of truth.
  *
  * `decisions.voting_method` holds this value. `decisions.decision_type` is the
