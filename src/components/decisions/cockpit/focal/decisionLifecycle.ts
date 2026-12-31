@@ -6,8 +6,9 @@
  *   voting   → Decide (→ decided)
  *   decided / approved / cancelled → none
  *
- * `approved` is set by the decision_vote_trigger when approvals reach the
- * threshold; whether it is the same state as `decided` is PR-080.
+ * The decision_vote_trigger closes a vote that passes its voting method
+ * straight to `decided` (PR-154). `approved` was the old name for that and is
+ * the same state (PR-080, decided 2026-12-30).
  */
 export interface DecisionLifecycleActions {
   startVote: boolean;

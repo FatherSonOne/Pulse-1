@@ -10,6 +10,7 @@ import { decisionActivityService } from '../../../../services/decisionActivitySe
 import { decisionContextService, type Criterion, type DecisionOption } from '../../../../services/decisionContextService';
 import { createPlace, attachPlaceToEntity } from '../../../../services/locationService';
 import type { WizardOutput } from '../../wizard/types';
+import { parseVotingMethod } from '../../../../lib/votingMethod';
 
 /** Extract structured-context fields from a wizard Step 2 payload (per frame). */
 export function extractDecisionContext(
@@ -60,6 +61,8 @@ export async function submitWizardOutput(
     title: output.decision.title,
     description: output.decision.description,
     decision_type: output.decision.decision_type as any,
+    // PR-154: the wizard's value is a voting method; save it where the closing rule reads it.
+    voting_method: parseVotingMethod(output.decision.decision_type),
     proposed_by: output.decision.proposed_by,
   });
 
