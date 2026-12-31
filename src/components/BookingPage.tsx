@@ -11,6 +11,7 @@ import {
   getBookingPage,
   getAvailableSlots,
   confirmBooking,
+  browserTimeZone,
 } from '../services/bookingPageService';
 
 function getDaysInMonth(year: number, month: number): number {
@@ -112,6 +113,7 @@ export const BookingPage: React.FC = () => {
 
   const daysInMonth = getDaysInMonth(viewYear, viewMonth);
   const firstDay = new Date(viewYear, viewMonth, 1).getDay();
+  const visitorZone = browserTimeZone();
   const monthName = new Date(viewYear, viewMonth).toLocaleString('default', { month: 'long', year: 'numeric' });
 
   return (
@@ -209,6 +211,12 @@ export const BookingPage: React.FC = () => {
                 <h2 className="font-semibold text-zinc-800 dark:text-zinc-200 mb-4">
                   {selectedDate && new Date(selectedDate + 'T12:00:00').toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}
                 </h2>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 -mt-2 mb-4">
+                  Times are shown in your time zone ({visitorZone}).
+                  {page!.timezone && page!.timezone !== 'local' && page!.timezone !== visitorZone && (
+                    <> The host is in {page!.timezone}.</>
+                  )}
+                </p>
                 {slotsLoading ? (
                   <div className="flex items-center justify-center py-8 text-zinc-400">
                     <div className="w-5 h-5 border-2 border-rose-500 border-t-transparent rounded-full animate-spin mr-2" />

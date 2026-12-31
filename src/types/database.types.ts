@@ -18064,6 +18064,17 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      booking_page_timezone: {
+        Args: { p_timezone: string }
+        Returns: string
+      }
+      get_booking_slots: {
+        Args: { p_slug: string; p_from: string; p_to: string }
+        Returns: {
+          slot_start: string
+          slot_end: string
+        }[]
+      }
       confirm_booking: {
         Args: {
           p_email: string
