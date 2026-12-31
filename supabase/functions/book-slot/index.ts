@@ -10,12 +10,15 @@
 //      prevents double-booking) and creates the organiser's calendar event.
 //   2. Sends the booker a confirmation email via Resend (best-effort: a mail
 //      failure never fails an already-committed booking).
+//   3. PR-031: emails the page owner who booked, when, and their notes
+//      (best-effort too). confirm_booking() also adds the booker to the
+//      owner's contacts.
 //
 // Platform verify_jwt MUST be false (see config.toml) — the booker sends no JWT.
 //
 // Body: { page_id: string(uuid), start: string(iso), end: string(iso),
 //         name: string, email: string, notes?: string }
-// Returns 200 { ok: true, request, emailSent } on success,
+// Returns 200 { ok: true, request, emailSent, ownerNotified } on success,
 //         409 { ok: false, error: 'slot_taken' } when the slot is gone,
 //         4xx/5xx { ok: false, error } otherwise.
 //
@@ -157,7 +160,66 @@ serve(async (req) => {
       console.warn('[book-slot] RESEND_API_KEY not set — booking saved, confirmation email skipped');
     }
 
-    return json({ ok: true, request, emailSent });
+    // 3. PR-031: tell the page owner. Best-effort, same as the booker's email.
+    let ownerNotified = false;
+    if (RESEND_API_KEY) {
+      try {
+        const { data: page } = await admin
+          .from('booking_pages')
+          .select('title, timezone, user_id')
+          .eq('id', page_id)
+          .single();
+
+        const ownerId = typeof page?.user_id === 'string' ? page.user_id : '';
+        const { data: owner } = ownerId
+          ? await admin.auth.admin.getUserById(ownerId)
+          : { data: null };
+        const ownerEmail = owner?.user?.email ?? '';
+
+        if (ownerEmail && EMAIL_RE.test(ownerEmail)) {
+          const title = page?.title ?? 'your booking page';
+          const when = formatSlot(start, end, page?.timezone ?? 'local');
+          const bookerName = name.trim();
+          const bookerNotes = typeof notes === 'string' ? notes.trim() : '';
+
+          const html = `<div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:480px;margin:0 auto;color:#18181b">
+  <h2 style="font-size:18px;margin:0 0 8px">New booking: ${esc(title)}</h2>
+  <p style="margin:0 0 16px;color:#52525b"><strong>${esc(bookerName)}</strong> (${esc(email)}) booked a time with you.</p>
+  <div style="padding:12px 14px;border:1px solid #e4e4e7;border-radius:10px;background:#fafafa">
+    <div style="font-size:13px;color:#71717a;text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px">When</div>
+    <div style="font-size:15px;font-weight:600">${esc(when)}</div>
+  </div>
+  ${bookerNotes ? `<p style="margin:16px 0 0;color:#52525b;white-space:pre-wrap"><strong>Notes:</strong> ${esc(bookerNotes)}</p>` : ''}
+  <p style="margin:16px 0 0;color:#a1a1aa;font-size:12px">It is on your Pulse calendar. Reply to this email to reach ${esc(bookerName)}.</p>
+</div>`;
+          const text = `New booking: ${title}\n\n${bookerName} (${email}) booked a time with you.\n${when}${bookerNotes ? '\n\nNotes: ' + bookerNotes : ''}\n\nIt is on your Pulse calendar.`;
+
+          const resp = await fetch('https://api.resend.com/emails', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${RESEND_API_KEY}` },
+            body: JSON.stringify({
+              from: FROM_ADDRESS,
+              reply_to: email,
+              to: [ownerEmail],
+              subject: `New booking: ${bookerName}, ${title}`.replace(/[\r\n]+/g, ' '),
+              html,
+              text,
+            }),
+          });
+          if (resp.ok) {
+            ownerNotified = true;
+          } else {
+            console.error('[book-slot] owner email Resend error:', resp.status, await resp.text().catch(() => ''));
+          }
+        } else {
+          console.warn('[book-slot] page owner has no email on file, owner notice skipped');
+        }
+      } catch (ownerErr) {
+        console.error('[book-slot] owner email threw:', ownerErr);
+      }
+    }
+
+    return json({ ok: true, request, emailSent, ownerNotified });
   } catch (err) {
     console.error('[book-slot] threw:', err);
     return json({ ok: false, error: String((err as Error)?.message ?? err) }, 500);
