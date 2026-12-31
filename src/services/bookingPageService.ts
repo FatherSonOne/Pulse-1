@@ -102,7 +102,8 @@ export async function createBookingPage(config: BookingPageConfig): Promise<Book
       buffer_before:        config.buffer_before ?? 0,
       buffer_after:         config.buffer_after ?? 0,
       availability_windows: config.availability_windows ?? DEFAULT_WINDOWS,
-      timezone:             config.timezone ?? 'local',
+      // PR-103: a real IANA zone, so the server can build slots in the owner's hours.
+      timezone:             config.timezone ?? browserTimeZone(),
       video_type:           config.video_type ?? 'pulse',
       is_active:            true,
     })
@@ -158,69 +159,51 @@ export async function deleteBookingPage(id: string): Promise<void> {
 
 // ── Slot generation ───────────────────────────────────────────────────────────
 
+/** The browser's IANA time zone, e.g. "America/New_York". Falls back to UTC. */
+export function browserTimeZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+}
+
+/** The visitor's local calendar day as a [from, to) pair of instants. */
+export function localDayRange(date: string): { from: Date; to: Date } {
+  const from = new Date(date + 'T00:00:00');
+  const to = new Date(from);
+  to.setDate(to.getDate() + 1);
+  return { from, to };
+}
+
 /**
- * Returns available time slots for a booking page on a specific date.
- * Subtracts existing calendar events (busy time) from the availability windows.
- * Public — no auth required.
+ * Returns the free time slots that start on the visitor's local `date`
+ * (YYYY-MM-DD). Public: no auth required.
+ *
+ * PR-032 / PR-103: the slots are worked out on the server by
+ * `get_booking_slots`, in the page's own time zone, minus the owner's calendar
+ * events, buffers, earlier bookings and past times. An anonymous visitor
+ * cannot read the owner's calendar, so this cannot be done in the browser.
+ * `confirm_booking` enforces the same rule when the booking is saved.
  */
 export async function getAvailableSlots(slug: string, date: string): Promise<TimeSlot[]> {
-  const page = await getBookingPage(slug);
-  if (!page) return [];
+  const { from, to } = localDayRange(date);
+  if (Number.isNaN(from.getTime())) return [];
 
-  const targetDate = new Date(date + 'T00:00:00');
-  const dayOfWeek  = targetDate.getDay();
+  const { data, error } = await supabase.rpc('get_booking_slots', {
+    p_slug: slug,
+    p_from: from.toISOString(),
+    p_to: to.toISOString(),
+  });
 
-  // Find windows for this day of week
-  const windows = (page.availability_windows ?? DEFAULT_WINDOWS).filter(w => w.day === dayOfWeek);
-  if (windows.length === 0) return [];
-
-  // Fetch busy events for the organiser on this date
-  const dayStart = new Date(date + 'T00:00:00').toISOString();
-  const dayEnd   = new Date(date + 'T23:59:59').toISOString();
-
-  const { data: busyEvents } = await supabase
-    .from('calendar_events')
-    .select('start_time, end_time')
-    .eq('user_id', page.user_id)
-    .gte('start_time', dayStart)
-    .lte('end_time', dayEnd);
-
-  const busy = (busyEvents ?? []).map(e => ({
-    start: new Date(e.start_time).getTime(),
-    end:   new Date(e.end_time).getTime(),
-  }));
-
-  const slots: TimeSlot[] = [];
-  const durationMs   = page.duration_minutes * 60000;
-  const bufferMs     = (page.buffer_before + page.buffer_after) * 60000;
-  const slotStepMs   = durationMs + bufferMs;
-
-  for (const window of windows) {
-    const [wStartH, wStartM] = window.start.split(':').map(Number);
-    const [wEndH,   wEndM  ] = window.end.split(':').map(Number);
-
-    const windowStart = new Date(targetDate);
-    windowStart.setHours(wStartH, wStartM, 0, 0);
-
-    const windowEnd = new Date(targetDate);
-    windowEnd.setHours(wEndH, wEndM, 0, 0);
-
-    let cursor = windowStart.getTime();
-
-    while (cursor + durationMs <= windowEnd.getTime()) {
-      const slotEnd = cursor + durationMs;
-
-      // Check overlap with busy events
-      const overlaps = busy.some(b => cursor < b.end && slotEnd > b.start);
-      if (!overlaps) {
-        slots.push({ start: new Date(cursor), end: new Date(slotEnd) });
-      }
-
-      cursor += slotStepMs || durationMs; // prevent infinite loop
-    }
+  if (error) {
+    console.error('[bookingPageService] get_booking_slots failed:', error);
+    return [];
   }
 
-  return slots;
+  return ((data ?? []) as Array<{ slot_start: string; slot_end: string }>)
+    .map(row => ({ start: new Date(row.slot_start), end: new Date(row.slot_end) }))
+    .sort((a, b) => a.start.getTime() - b.start.getTime());
 }
 
 // ── Booking confirmation ──────────────────────────────────────────────────────
