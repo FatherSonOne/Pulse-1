@@ -21,6 +21,13 @@ DROP POLICY IF EXISTS booking_requests_public_insert ON public.booking_requests;
 --    four existing "Users can ... own integrations" policies (user_id = auth.uid()).
 --    The app's insert does not send user_id, so the column now defaults to the
 --    signed-in user; without that the owner policies would refuse every insert.
+--    user_id pointed at the legacy public.users table, which holds only 1 of
+--    the 8 real accounts, so recording the owner failed for almost everyone.
+--    It now points at auth.users (the table has 0 rows, so no data is touched).
+ALTER TABLE public.crm_integrations DROP CONSTRAINT IF EXISTS crm_integrations_user_id_fkey;
+ALTER TABLE public.crm_integrations
+  ADD CONSTRAINT crm_integrations_user_id_fkey
+  FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
 ALTER TABLE public.crm_integrations ALTER COLUMN user_id SET DEFAULT auth.uid();
 DROP POLICY IF EXISTS crm_integrations_workspace_all ON public.crm_integrations;
 
@@ -31,3 +38,6 @@ DROP POLICY IF EXISTS crm_integrations_workspace_all ON public.crm_integrations;
 --   CREATE POLICY crm_integrations_workspace_all ON public.crm_integrations FOR ALL
 --     USING (user_has_workspace_access(workspace_id)) WITH CHECK (user_has_workspace_access(workspace_id));
 --   ALTER TABLE public.crm_integrations ALTER COLUMN user_id DROP DEFAULT;
+--   ALTER TABLE public.crm_integrations DROP CONSTRAINT crm_integrations_user_id_fkey;
+--   ALTER TABLE public.crm_integrations ADD CONSTRAINT crm_integrations_user_id_fkey
+--     FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
